@@ -25,8 +25,8 @@ grouping and env vars are in [docs/architecture.md](docs/architecture.md).
   check. Rows and feeds derive their state from their URLs.
 - **Feed ids are sticky**: they go in shareable URLs. See
   [Logical feeds](docs/architecture.md#logical-feeds).
-- **Artifact shapes are a contract** with feed-list (`src/data/artifacts.ts`),
-  gtfs-zone-web-common and timetable-sites. Change them here first.
+- **Artifact shapes are a contract** with the feed-list mirror
+  (`scripts/mirror.py`), gtfs-zone-web-common and timetable-sites. Change them here first.
 - **Attribution**: `sources.json`, `feeds.json` and `manifest.json` carry
   `artifacts.ATTRIBUTION`. Transitland Atlas is CC-BY 4.0 and must be credited;
   the NTD is credited to the Federal Transit Administration; Transitous (CC0)

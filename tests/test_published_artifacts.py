@@ -72,7 +72,6 @@ def test_every_published_object_carries_the_cache_control(store):
 
     keys = [meta["path"] for meta in obstore.list(store.store).collect()]
     assert "manifest.json" in keys
-    assert "sitemap.xml" in keys
     for key in keys:
         attributes = obstore.get(store.store, key).attributes
         assert attributes["Cache-Control"] == artifacts.ARTIFACT_CACHE_CONTROL, key

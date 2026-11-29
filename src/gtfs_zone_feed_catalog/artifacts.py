@@ -155,7 +155,7 @@ def place_fields(place: Place) -> dict[str, Any]:
 
 
 def catalog_url(row: Source) -> str | None:
-    """Mirrors feed-list's labels.ts catalogUrl."""
+    """The row's page in its catalog."""
     if row.catalog == "transitland":
         return f"{TRANSITLAND_FEED_BASE}{row.feed_id}"
     if row.catalog == "mobilitydatabase":

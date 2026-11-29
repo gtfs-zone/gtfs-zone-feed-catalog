@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # are and how to complain.
     check_user_agent: str = (
         "gtfs-zone-feed-catalog/0.1"
-        " (+https://list.gtfs.zone; GTFS catalog reachability check)"
+        " (+https://sites.gtfs.zone; GTFS catalog reachability check)"
     )
 
     # Schedule downloads (feed_fetch). Same per-host rule and User-Agent as the
