@@ -51,6 +51,7 @@ from urllib.parse import urlsplit
 from dagster import AssetExecutionContext, MetadataValue, asset
 from gtfs_zone_db_models.object_store import ObjectNotFound, ObjectStore
 from gtfs_zone_feed_fetch.fingerprint import (
+    NEIGHBOURS,
     AgencyFingerprint,
     FeedFingerprint,
     containment,
@@ -88,6 +89,18 @@ type Bbox = tuple[float, float, float, float]
 
 
 @dataclass(frozen=True, slots=True)
+class Side:
+    """One feed's fingerprint of a shared agency, against the other feed's."""
+
+    # Edges, and those within one cell of an edge of the other feed.
+    segments: int
+    segments_found: int
+    # Cells, and those within one cell of a cell of the other feed.
+    stops: int
+    stops_found: int
+
+
+@dataclass(frozen=True, slots=True)
 class Overlap:
     feed_id: str
     kind: str
@@ -95,6 +108,8 @@ class Overlap:
     agencies: tuple[str, ...]
     # Per agency, its edge containment; None when either feed has no fingerprint.
     scores: tuple[float | None, ...] = ()
+    # Per agency, (this feed's side, the other feed's side); None where unscored.
+    counts: tuple[tuple[Side, Side] | None, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -470,36 +485,68 @@ def overlap_pairs(feeds: list[Feed]) -> dict[tuple[str, str], set[str]]:
     return found
 
 
-def agency_edges(
+type AgencyPrint = tuple[frozenset[int], frozenset[int]]
+
+
+def agency_prints(
     feed: Feed, fingerprint: Callable[[str], FeedFingerprint | None]
-) -> dict[str, frozenset[int]] | None:
-    """{normalized agency name: the union of its edges} over `feed`'s zips,
-    None unless every zip has a fingerprint."""
+) -> dict[str, AgencyPrint] | None:
+    """{normalized agency name: (the union of its cells, of its edges)} over
+    `feed`'s zips, None unless every zip has a fingerprint."""
     prints = [fingerprint(sha) for sha in feed.zips]
     if not prints or any(p is None for p in prints):
         return None
+    cells: dict[str, set[int]] = defaultdict(set)
     edges: dict[str, set[int]] = defaultdict(set)
     for printed in prints:
         for agency in printed.agencies if printed else ():
             if key := normalize_agency(agency.name):
+                cells[key] |= agency.cells
                 edges[key] |= agency.edges
-    return {key: frozenset(found) for key, found in edges.items()}
+    return {key: (frozenset(cells[key]), frozenset(edges[key])) for key in edges}
 
 
-def edge_score(
+def edges_found(edges: frozenset[int], other: frozenset[int]) -> int:
+    """How many of `edges` lie within one cell of an edge in `other`."""
+    share = containment(
+        AgencyFingerprint("", "", frozenset(), edges),
+        AgencyFingerprint("", "", frozenset(), other),
+    )
+    return round(share * len(edges))
+
+
+def cells_found(cells: frozenset[int], other: frozenset[int]) -> int:
+    """How many of `cells` lie within one cell of a cell in `other`."""
+    return sum(1 for cell in cells if any(cell + n in other for n in NEIGHBOURS))
+
+
+def side(mine: AgencyPrint, theirs: AgencyPrint) -> Side:
+    return Side(
+        segments=len(mine[1]),
+        segments_found=edges_found(mine[1], theirs[1]),
+        stops=len(mine[0]),
+        stops_found=cells_found(mine[0], theirs[0]),
+    )
+
+
+def agency_sides(
     key: str,
-    a: dict[str, frozenset[int]] | None,
-    b: dict[str, frozenset[int]] | None,
-) -> float | None:
-    """Edge containment of the agency's side with fewer edges in the other;
-    None when either side has no fingerprint or the agency is not in it."""
+    a: dict[str, AgencyPrint] | None,
+    b: dict[str, AgencyPrint] | None,
+) -> tuple[Side, Side] | None:
+    """The agency's sides in `a` and `b`; None when either side has no
+    fingerprint or the agency is not in it."""
     if a is None or b is None or key not in a or key not in b:
         return None
-    small, big = sorted((a[key], b[key]), key=len)
-    return containment(
-        AgencyFingerprint("", key, frozenset(), small),
-        AgencyFingerprint("", key, frozenset(), big),
-    )
+    return side(a[key], b[key]), side(b[key], a[key])
+
+
+def edge_score(sides: tuple[Side, Side] | None) -> float | None:
+    """Edge containment of the side with fewer edges in the other."""
+    if sides is None:
+        return None
+    small = min(sides, key=lambda s: s.segments)
+    return small.segments_found / small.segments if small.segments else 0.0
 
 
 def overlaps(
@@ -519,11 +566,12 @@ def overlaps(
     }
     pairs = overlap_pairs(feeds)
     paired = sorted({feed_id for pair in pairs for feed_id in pair})
-    edges = {feed_id: agency_edges(by_id[feed_id], fingerprint) for feed_id in paired}
+    prints = {feed_id: agency_prints(by_id[feed_id], fingerprint) for feed_id in paired}
 
     found: dict[str, list[Overlap]] = defaultdict(list)
     for (a, b), shared in pairs.items():
-        scores = {key: edge_score(key, edges[a], edges[b]) for key in shared}
+        sides = {key: agency_sides(key, prints[a], prints[b]) for key in shared}
+        scores = {key: edge_score(pair) for key, pair in sides.items()}
         kept = {
             key
             for key, score in scores.items()
@@ -538,8 +586,12 @@ def overlaps(
             kind_a, kind_b = CONTAINS, CONTAINED_IN
         else:
             kind_a = kind_b = SHARES
-        found[a].append(_overlap(b, kind_a, kept, names[a], scores))
-        found[b].append(_overlap(a, kind_b, kept, names[b], scores))
+        flipped = {
+            key: None if pair is None else (pair[1], pair[0])
+            for key, pair in sides.items()
+        }
+        found[a].append(_overlap(b, kind_a, kept, names[a], scores, sides))
+        found[b].append(_overlap(a, kind_b, kept, names[b], scores, flipped))
     return {
         feed_id: tuple(sorted(items, key=lambda o: o.feed_id))
         for feed_id, items in found.items()
@@ -552,14 +604,17 @@ def _overlap(
     kept: Iterable[str],
     names: dict[str, str],
     scores: dict[str, float | None],
+    sides: dict[str, tuple[Side, Side] | None],
 ) -> Overlap:
-    """An overlap with `kept` as display names and their scores, by name."""
-    ordered = sorted((names[key], scores[key]) for key in kept)
+    """An overlap with `kept` as display names, their scores and sides, by
+    name."""
+    ordered = sorted((names[key], key) for key in kept)
     return Overlap(
         feed_id,
         kind,
         tuple(name for name, _ in ordered),
-        tuple(score for _, score in ordered),
+        tuple(scores[key] for _, key in ordered),
+        tuple(sides[key] for _, key in ordered),
     )
 
 
