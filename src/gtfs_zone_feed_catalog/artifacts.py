@@ -27,7 +27,12 @@ from typing import TYPE_CHECKING, Any
 
 from gtfs_zone_feed_fetch.localities import ATTRIBUTION as LOCALITIES_ATTRIBUTION
 
-from gtfs_zone_feed_catalog.assets.feeds import Overlap, links, normalize_agency
+from gtfs_zone_feed_catalog.assets.feeds import (
+    Overlap,
+    Side,
+    links,
+    normalize_agency,
+)
 from gtfs_zone_feed_catalog.assets.source_overlap import overlap
 from gtfs_zone_feed_catalog.catalog import ATLAS_URL_KEYS, Place, Source
 from gtfs_zone_feed_catalog.urls import normalize_url
@@ -94,9 +99,18 @@ def sha256(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
+def side_fields(side: Side) -> dict[str, int]:
+    return {
+        "segments": side.segments,
+        "segmentsFound": side.segments_found,
+        "stops": side.stops,
+        "stopsFound": side.stops_found,
+    }
+
+
 def overlap_fields(o: Overlap) -> dict[str, Any]:
-    """An overlap's keys; `scores` (per agency, null when unscored) only when
-    an agency was scored."""
+    """An overlap's keys; `scores` and `counts` (per agency, null when
+    unscored) only when an agency was scored."""
     fields: dict[str, Any] = {
         "feedId": o.feed_id,
         "kind": o.kind,
@@ -104,6 +118,13 @@ def overlap_fields(o: Overlap) -> dict[str, Any]:
     }
     if any(score is not None for score in o.scores):
         fields["scores"] = [None if x is None else round(x, 3) for x in o.scores]
+    if any(sides is not None for sides in o.counts):
+        fields["counts"] = [
+            None
+            if sides is None
+            else {"here": side_fields(sides[0]), "there": side_fields(sides[1])}
+            for sides in o.counts
+        ]
     return fields
 
 

@@ -16,6 +16,7 @@ from gtfs_zone_feed_catalog.assets.feeds import (
     SHARES,
     Feed,
     Overlap,
+    Side,
     assign_ids,
     build_feeds,
     feed_state,
@@ -602,20 +603,23 @@ def test_an_aggregate_contains_the_feeds_whose_agencies_it_has():
     far = by_url["https://far.org/g.zip"]
 
     assert set(agg.overlaps) == {
-        Overlap(city.feed_id, CONTAINS, ("City Bus",), (None,)),
-        Overlap(nb.feed_id, SHARES, ("Rail Co",), (None,)),
+        Overlap(city.feed_id, CONTAINS, ("City Bus",), (None,), (None,)),
+        Overlap(nb.feed_id, SHARES, ("Rail Co",), (None,), (None,)),
     }
     assert city.overlaps == (
-        Overlap(agg.feed_id, CONTAINED_IN, ("city bus",), (None,)),
+        Overlap(agg.feed_id, CONTAINED_IN, ("city bus",), (None,), (None,)),
     )
-    assert nb.overlaps == (Overlap(agg.feed_id, SHARES, ("Rail Co",), (None,)),)
+    assert nb.overlaps == (
+        Overlap(agg.feed_id, SHARES, ("Rail Co",), (None,), (None,)),
+    )
     assert far.overlaps == ()
 
 
 def printed(
     **agencies: list[tuple[tuple[int, int], tuple[int, int]]],
 ) -> FeedFingerprint:
-    """A fingerprint with each agency's edges between (row, column) cells."""
+    """A fingerprint with each agency's edges between (row, column) cells, and
+    those cells."""
 
     def at(row: int, column: int) -> int:
         return row << 32 | column
@@ -625,7 +629,7 @@ def printed(
             AgencyFingerprint(
                 agency_id=name,
                 name=name,
-                cells=frozenset(),
+                cells=frozenset(at(*cell) for edge in edges for cell in edge),
                 edges=frozenset(at(*a) << 64 | at(*b) for a, b in edges),
             )
             for name, edges in agencies.items()
@@ -674,8 +678,14 @@ def test_a_shared_agency_whose_edges_do_not_match_is_dropped():
         }
     )
     agg, city, nb = feeds["agg"], feeds["city"], feeds["nb"]
-    assert agg.overlaps == (Overlap(city.feed_id, CONTAINS, ("City_Bus",), (1.0,)),)
-    assert city.overlaps == (Overlap(agg.feed_id, CONTAINED_IN, ("City_Bus",), (1.0,)),)
+    # agg's cell 100 is next to city's last cell, 99.
+    whole, part = Side(100, 50, 200, 101), Side(50, 50, 100, 100)
+    assert agg.overlaps == (
+        Overlap(city.feed_id, CONTAINS, ("City_Bus",), (1.0,), ((whole, part),)),
+    )
+    assert city.overlaps == (
+        Overlap(agg.feed_id, CONTAINED_IN, ("City_Bus",), (1.0,), ((part, whole),)),
+    )
     assert nb.overlaps == ()
 
 
@@ -693,12 +703,15 @@ def test_containment_is_of_the_side_with_fewer_edges_within_one_cell():
     (overlap,) = feeds["nb"].overlaps
     assert overlap.kind == SHARES
     assert overlap.scores == (0.75,)
+    # agg's first 30 edges are one row off nb's, and its cells 0 to 60 are
+    # next to nb's cells 0 to 59.
+    assert overlap.counts == ((Side(40, 30, 80, 60), Side(100, 30, 200, 61)),)
 
 
 def test_a_feed_without_a_fingerprint_keeps_the_name_match():
     feeds = scored_feeds({"agg": printed(City_Bus=LINE, Rail_Co=LINE)})
     assert feeds["city"].overlaps == (
-        Overlap(feeds["agg"].feed_id, CONTAINED_IN, ("City_Bus",), (None,)),
+        Overlap(feeds["agg"].feed_id, CONTAINED_IN, ("City_Bus",), (None,), (None,)),
     )
 
 
