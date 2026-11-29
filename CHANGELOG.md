@@ -1,3 +1,10 @@
+## v0.22.0 (2026-11-29)
+
+### Feat
+
+- **sources**: Transitous region feed lists as a catalog, replacing rt-api's
+- **feeds**: overlaps carry per agency counts of segments and stops found in the other feed
+
 ## v0.21.0 (2026-11-27)
 
 ### Feat
