@@ -5,7 +5,7 @@ def test_defaults_are_polite():
     s = Settings(_env_file=None)
     assert s.check_concurrency > 0
     assert s.check_per_host_delay_seconds > 0
-    assert "list.gtfs.zone" in s.check_user_agent
+    assert "sites.gtfs.zone" in s.check_user_agent
 
 
 def test_secrets_have_no_baked_defaults():

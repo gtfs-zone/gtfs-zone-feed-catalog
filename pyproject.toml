@@ -16,8 +16,6 @@ dependencies = [
     "gtfs-zone-db-models",
     "gtfs-zone-feed-fetch[localities]",
     "obstore>=0.12",
-    "anyascii>=0.3.3",
-    "pykakasi>=2.3.0",
     "pycountry>=26.2.16",
 ]
 

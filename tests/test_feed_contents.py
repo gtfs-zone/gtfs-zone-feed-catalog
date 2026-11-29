@@ -1,14 +1,13 @@
 """timetable-sites's content report: fetched, recorded per URL, published per feed."""
 
 import json
-import re
 from datetime import UTC, date, datetime
 
 import httpx
 import respx
 from sqlalchemy import select
 
-from gtfs_zone_feed_catalog import artifacts, pages
+from gtfs_zone_feed_catalog import artifacts
 from gtfs_zone_feed_catalog.assets import feed_contents as module
 from gtfs_zone_feed_catalog.assets.feed_contents import (
     FeedContent,
@@ -199,23 +198,6 @@ def test_a_feed_entry_carries_its_schedule_content():
     assert summary["feeds"]["by_content"] == {"not_zip": 1}
 
 
-def test_the_feed_page_shows_what_the_download_held():
-    head, body = pages.render(FEED, [ROW], {}, NOW, {URL: parse_entry(OK)})
-    assert "Last download: a valid GTFS zip since 2026-09-20" in body
-    assert "Service: 2026-01-01 to 2026-12-31" in body
-    assert "Publisher: Bay Pub" in body and "Agencies: Bay Transit" in body
-    assert "3 routes, 40 stops, 0 trips" in body
-    ld = json.loads(re.search(r'ld\+json">(.*)</script>', head).group(1))
-    assert ld["temporalCoverage"] == "2026-01-01/2026-12-31"
-
-    _, bad = pages.render(FEED, [ROW], {}, NOW, {URL: parse_entry(BAD)})
-    assert "Last download: not a zip file (an HTML page) since 2026-09-29" in bad
-    assert "Service:" not in bad
-
-
 def test_a_content_dataclass_defaults_to_no_facts():
     content = FeedContent(URL, "timeout", date(2026, 9, 29), date(2026, 9, 29))
     assert content.facts == {}
-    assert pages.content_facts(content)[0].startswith(
-        "Last download: a download that timed out since"
-    )
