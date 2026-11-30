@@ -2,6 +2,7 @@
 
 import gzip
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from gtfs_zone_feed_catalog import artifacts
@@ -64,6 +65,16 @@ def test_an_unplaced_row_carries_no_coordinate_keys_at_all():
     )
     assert "lat" not in row
     assert "state" not in row
+
+
+def test_a_source_row_carries_its_successor_and_predecessor_ids_when_set():
+    row = artifacts.source_row(
+        replace(ROW, supersedes_ids=("f-old",), redirects=("mdb-2",)), None
+    )
+    assert row["supersedes_ids"] == ["f-old"]
+    assert row["redirects"] == ["mdb-2"]
+    assert "supersedes_ids" not in artifacts.source_row(ROW, None)
+    assert "redirects" not in artifacts.source_row(ROW, None)
 
 
 def test_the_summary_publishes_the_unplaced_count():

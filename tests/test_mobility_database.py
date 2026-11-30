@@ -164,6 +164,27 @@ def test_realtime_feed_references_are_carried_to_link_the_schedule():
     assert build_realtime_sources([feed])[0].feed_references == ("mdb-10", "mdb-11")
 
 
+def test_redirect_targets_are_carried_and_the_row_stays_listed():
+    feed = gtfs_feed(
+        "mdb-1",
+        status="deprecated",
+        redirects=[
+            {"target_id": "mdb-3537", "comment": ""},
+            {"comment": "no target"},
+        ],
+    )
+    (row,) = build_static_sources([feed])
+    assert row.source_id == "md:mdb-1:static"
+    assert row.redirects == ("mdb-3537",)
+    rt = gtfs_feed(
+        "mdb-rt",
+        data_type="gtfs_rt",
+        redirects=[{"target_id": "mdb-rt2"}],
+        source_info={"producer_url": "https://example.org/rt.pb"},
+    )
+    assert build_realtime_sources([rt])[0].redirects == ("mdb-rt2",)
+
+
 def test_a_realtime_feed_declaring_no_entity_types_is_untyped():
     feed = gtfs_feed(
         "mdb-bare",

@@ -85,6 +85,12 @@ class Source:
     # Why the catalog lists the row but does not use it. Such a row is
     # neither checked nor fetched.
     skip_reason: str = ""
+    # Transitland: onestop ids of the feeds this one replaces (DMFR
+    # `supersedes_ids`).
+    supersedes_ids: tuple[str, ...] = ()
+    # Mobility Database: the mdb ids that replace this one (`redirects[].
+    # target_id`). The row itself stays listed.
+    redirects: tuple[str, ...] = ()
 
     @property
     def roles(self) -> tuple[str, ...]:

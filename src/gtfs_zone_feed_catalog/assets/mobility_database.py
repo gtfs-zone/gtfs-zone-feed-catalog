@@ -167,6 +167,11 @@ def _common(feed: dict) -> dict[str, Any]:
         "status": feed.get("status") or "",
         "authentication_type": int(source_info.get("authentication_type") or 0),
         "license_url": source_info.get("license_url") or "",
+        "redirects": tuple(
+            target
+            for redirect in feed.get("redirects") or ()
+            if (target := redirect.get("target_id"))
+        ),
     }
 
 
