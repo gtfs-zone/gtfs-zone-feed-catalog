@@ -23,12 +23,12 @@ undone except by changing the rules. The groups can false-merge: one regional
 schedule referenced by several agencies' realtime feeds makes them one feed,
 whether by MDB reference or by being each Transitland operator's only schedule.
 
-Feed ids go in shareable URLs, so they are persisted and sticky: each group
-takes the id of the existing feed it shares the most members with, and a new id
-is minted only for a group that shares none. A feed that loses its group keeps
-its row, and its remaining members, for the retention window, so a group that
-comes back gets its old id. A feed whose members joined another feed records
-that feed as ``moved_to``, so consumers can follow it.
+Feed ids go in shareable URLs. Each is a hash of one member's identity, the
+member first seen earliest (see ``feed_ids``), so a join keeps the oldest
+member's id and a split gives each part the id it had before the join. Absent
+rows stay members for the retention window. A feed id that is no longer
+assigned records the feed holding most of its members as ``moved_to``, so
+consumers can follow it.
 
 Feeds that are not joined can still overlap: a feed whose agencies include
 another's (an aggregate such as DELFI and a city feed in it), or two feeds
@@ -38,7 +38,6 @@ its smaller side reaches ``EDGE_THRESHOLD``. Overlaps are published, never
 joined.
 """
 
-import hashlib
 import logging
 import unicodedata
 from collections import Counter, defaultdict
@@ -66,6 +65,14 @@ from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
 from gtfs_zone_feed_catalog.assets.transitland_atlas import humanize_feed_id
 from gtfs_zone_feed_catalog.catalog import RT_ROLES, Place, Source, reference_targets
 from gtfs_zone_feed_catalog.database import get_session_factory
+from gtfs_zone_feed_catalog.feed_ids import (
+    Carry,
+    IdHistory,
+    assign_ids,
+    carry,
+    held,
+)
+from gtfs_zone_feed_catalog.feed_ids import apply as apply_carry
 from gtfs_zone_feed_catalog.history.models import FeedMember, FeedRecord, SourceRecord
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.urls import link_key, normalize_url, rt_sibling_key
@@ -145,6 +152,8 @@ class Feed:
     # sha256 of every scheduled URL's readable zip, sorted.
     zips: tuple[str, ...] = ()
     overlaps: tuple[Overlap, ...] = ()
+    # Absent source ids kept as members for the retention window, sorted.
+    held: tuple[str, ...] = ()
 
 
 def zip_sha256(url: str, contents: dict[str, FeedContent] | None) -> str:
@@ -234,48 +243,6 @@ def group(
     for source_id in sorted(by_id):
         groups[union.find(source_id)].append(by_id[source_id])
     return sorted(groups.values(), key=lambda members: members[0].source_id)
-
-
-def _mint(members: list[str], taken: set[str]) -> str:
-    seed = "\n".join(sorted(members))
-    for attempt in range(1000):
-        digest = hashlib.sha256(f"{seed}\n{attempt}".encode()).hexdigest()
-        feed_id = f"f-{digest[:10]}"
-        if feed_id not in taken:
-            return feed_id
-    raise RuntimeError("could not mint an unused feed id")
-
-
-def assign_ids(groups: list[list[str]], existing: dict[str, set[str]]) -> list[str]:
-    """One id per group, reusing the existing feed with the most shared members.
-
-    Greedy by overlap, largest first, and each existing id goes to one group at
-    most: when a feed splits, the larger part keeps the id. Ties go to the lower
-    id so a rerun on the same input assigns the same ids.
-    """
-    owner: dict[str, str] = {
-        source_id: feed_id
-        for feed_id, members in existing.items()
-        for source_id in members
-    }
-    candidates = []
-    for index, members in enumerate(groups):
-        overlap = Counter(owner[m] for m in members if m in owner)
-        candidates += [(-count, feed_id, index) for feed_id, count in overlap.items()]
-
-    ids: list[str | None] = [None] * len(groups)
-    claimed: set[str] = set()
-    for _, feed_id, index in sorted(candidates):
-        if ids[index] is None and feed_id not in claimed:
-            ids[index] = feed_id
-            claimed.add(feed_id)
-
-    taken = set(existing) | claimed
-    for index, members in enumerate(groups):
-        if ids[index] is None:
-            ids[index] = _mint(members, taken)
-            taken.add(ids[index])
-    return [feed_id for feed_id in ids if feed_id is not None]
 
 
 def _url_state(url: str, results: dict[str, CheckResult]) -> str:
@@ -699,16 +666,30 @@ def build_feed(
     )
 
 
-def load_existing() -> dict[str, set[str]]:
+def load_history() -> IdHistory:
+    """Every source row's dates and predecessor, and every feed's members."""
+    first_seen: dict[str, datetime] = {}
+    last_seen: dict[str, datetime] = {}
+    predecessor: dict[str, str] = {}
+    members: dict[str, set[str]] = defaultdict(set)
     with get_session_factory()() as session:
-        existing: dict[str, set[str]] = {
-            feed_id: set() for feed_id in session.scalars(select(FeedRecord.feed_id))
-        }
+        for source_id, first, last, before in session.execute(
+            select(
+                SourceRecord.source_id,
+                SourceRecord.first_seen,
+                SourceRecord.last_seen_in_catalog,
+                SourceRecord.predecessor,
+            )
+        ):
+            first_seen[source_id] = first
+            last_seen[source_id] = last
+            if before:
+                predecessor[source_id] = before
         for feed_id, source_id in session.execute(
             select(FeedMember.feed_id, FeedMember.source_id)
         ):
-            existing[feed_id].add(source_id)
-    return existing
+            members[feed_id].add(source_id)
+    return IdHistory(first_seen, last_seen, predecessor, dict(members))
 
 
 def moved_to(members: dict[str, set[str]], feeds: list[Feed]) -> dict[str, str]:
@@ -726,13 +707,15 @@ def moved_to(members: dict[str, set[str]], feeds: list[Feed]) -> dict[str, str]:
     return moved
 
 
-def persist(feeds: list[Feed], now: datetime | None = None) -> None:
+def persist(
+    feeds: list[Feed], now: datetime | None = None, change: Carry | None = None
+) -> None:
     """Upsert today's feeds and their members; mark the rest absent.
 
     A source belongs to one feed at a time, so a present source's old
-    memberships are cleared before today's are written. An absent feed keeps
-    only members no present feed has, which is what lets it be matched again
-    if they return. A feed going absent records where its members went.
+    memberships are cleared before today's are written, and a held absent
+    source's move to the feed holding it. A feed going absent records where its
+    members went. `change` is written to the source rows.
     """
     now = now or datetime.now(UTC)
     with get_session_factory()() as session, session.begin():
@@ -776,6 +759,26 @@ def persist(feeds: list[Feed], now: datetime | None = None) -> None:
         ]
         if mapping:
             session.execute(insert(FeedMember), mapping)
+        for feed in feeds:
+            if feed.held:
+                session.execute(
+                    update(FeedMember)
+                    .where(
+                        FeedMember.source_id.in_(feed.held),
+                        FeedMember.feed_id != feed.feed_id,
+                    )
+                    .values(feed_id=feed.feed_id)
+                )
+
+        change = change or Carry()
+        for source_id in sorted(set(change.predecessor) | set(change.first_seen)):
+            source = session.get(SourceRecord, source_id)
+            if source is None:
+                continue
+            if source_id in change.predecessor:
+                source.predecessor = change.predecessor[source_id]
+            if source_id in change.first_seen:
+                source.first_seen = change.first_seen[source_id]
 
         gone = [feed_id for feed_id in records if feed_id not in current]
         if gone:
@@ -808,15 +811,17 @@ def load_moved() -> dict[str, str]:
 def build_feeds(
     rows: list[Source],
     results: dict[str, CheckResult],
-    existing: dict[str, set[str]],
+    history: IdHistory | None = None,
     contents: dict[str, FeedContent] | None = None,
     fingerprint: Callable[[str], FeedFingerprint | None] = no_fingerprint,
 ) -> list[Feed]:
     groups = group(rows, contents)
-    ids = assign_ids([[row.source_id for row in g] for g in groups], existing)
+    member_ids = [[row.source_id for row in g] for g in groups]
+    ids = assign_ids(member_ids, history)
+    kept = held(member_ids, history or IdHistory())
     built = [
-        build_feed(feed_id, g, results, contents)
-        for feed_id, g in zip(ids, groups, strict=True)
+        replace(build_feed(feed_id, g, results, contents), held=tuple(more))
+        for feed_id, g, more in zip(ids, groups, kept, strict=True)
     ]
     told = tell_apart(built, groups, contents)
     found = overlaps(told, fingerprint)
@@ -870,7 +875,10 @@ def feeds(
     endpoint_checks: dict[str, CheckResult],
     feed_contents: dict[str, FeedContent],
 ) -> list[Feed]:
-    existing = load_existing() if settings.database_url else {}
+    history = load_history() if settings.database_url else None
+    change = carry(sources, history) if history else Carry()
+    if history:
+        history = apply_carry(history, change)
     before = load_names() if settings.database_url else {}
     zip_settings = ZipStoreSettings()
     if zip_settings.s3_endpoint:
@@ -878,9 +886,9 @@ def feeds(
     else:
         log.warning("ZIPS_S3_ENDPOINT is unset; overlaps by agency name only")
         fingerprint = no_fingerprint
-    result = build_feeds(sources, endpoint_checks, existing, feed_contents, fingerprint)
+    result = build_feeds(sources, endpoint_checks, history, feed_contents, fingerprint)
     if settings.database_url:
-        persist(result)
+        persist(result, change=change)
     else:
         log.warning("DATABASE_URL is unset; feed ids are minted fresh each run")
 
@@ -912,6 +920,8 @@ def feeds(
             **{f"overlaps_{kind}": count for kind, count in sorted(kinds.items())},
             "overlaps_scored": scored,
             "renamed": len(renamed),
+            "carried": len(change.first_seen),
+            "held": sum(len(feed.held) for feed in result),
             "renames": MetadataValue.md(_renames_table(renamed)),
         }
     )

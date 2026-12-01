@@ -195,7 +195,7 @@ def test_a_feed_entry_carries_roles_state_size_and_place():
             url="https://a.org/rt/vehicles", ok=True, checked_at=NOW
         ),
     }
-    (feed,) = build_feeds([STATIC, REALTIME], results, {})
+    (feed,) = build_feeds([STATIC, REALTIME], results)
     since = datetime(2026, 8, 1, tzinfo=UTC)
     statuses = {
         "md:mdb-1:static": SourceStatus("md:mdb-1:static", "up", since=since),
@@ -252,7 +252,7 @@ def test_a_feed_lists_the_answering_schedule_first():
             url="https://b.org/gtfs.zip", ok=True, checked_at=NOW, content_length=9
         ),
     }
-    (feed,) = build_feeds([stale, moved], results, {})
+    (feed,) = build_feeds([stale, moved], results)
     entry = artifacts.feed_entry(feed, {})
     assert entry["urls"]["scheduled"] == [
         "https://b.org/gtfs.zip",
@@ -269,7 +269,7 @@ def test_a_role_only_behind_an_api_key_is_published_as_auth():
         error_class="auth_required",
         skipped=True,
     )
-    (feed,) = build_feeds([STATIC, REALTIME], {"https://a.org/rt/vehicles": keyed}, {})
+    (feed,) = build_feeds([STATIC, REALTIME], {"https://a.org/rt/vehicles": keyed})
     entry = artifacts.feed_entry(feed, {})
     assert entry["auth"] == ["vehicles"]
     assert entry["roleState"]["vehicles"] == "unknown"
@@ -283,7 +283,7 @@ def test_a_down_feed_is_down_since_its_earliest_failing_row():
                 url="https://a.org/gtfs.zip", ok=False, checked_at=NOW
             )
         },
-        {},
+        None,
     )
     statuses = {
         "md:mdb-1:static": SourceStatus("md:mdb-1:static", "down", since=MODIFIED)
@@ -299,7 +299,7 @@ def test_a_down_feed_no_check_has_seen_up_is_published_as_never_up():
                 url="https://a.org/gtfs.zip", ok=False, checked_at=NOW
             )
         },
-        {},
+        None,
     )
     never = SourceStatus("md:mdb-1:static", "down", since=MODIFIED, never_up=True)
     statuses = {"md:mdb-1:static": never}
@@ -314,7 +314,7 @@ def test_a_down_feed_no_check_has_seen_up_is_published_as_never_up():
 
 
 def test_the_summary_counts_feeds_as_well_as_rows():
-    feeds = build_feeds([STATIC, REALTIME, ROW], {}, {})
+    feeds = build_feeds([STATIC, REALTIME, ROW], {})
     summary = json.loads(
         artifacts.summary_document([STATIC, REALTIME, ROW], {}, feeds, NOW)
     )
@@ -338,7 +338,7 @@ def test_a_partial_feed_is_partial_since_its_down_realtime_row():
             url="https://a.org/rt/vehicles", ok=False, checked_at=NOW
         ),
     }
-    (feed,) = build_feeds([STATIC, REALTIME], results, {})
+    (feed,) = build_feeds([STATIC, REALTIME], results)
     statuses = {
         "md:mdb-1:static": SourceStatus("md:mdb-1:static", "up", since=NOW),
         "md:mdb-2:rt": SourceStatus("md:mdb-2:rt", "down", since=MODIFIED),
@@ -376,7 +376,7 @@ def test_a_search_entry_is_the_feed_cut_down():
         )
     )
     rows = [placed, REALTIME, operated]
-    (feed,) = build_feeds(rows, results, {})
+    (feed,) = build_feeds(rows, results)
     document = json.loads(artifacts.search_document([feed], {}, NOW, sources=rows))
     (entry,) = document["feeds"]
     assert document["attribution"]["places"].startswith("Municipalities: Overture")
@@ -399,7 +399,7 @@ def test_a_search_entry_is_the_feed_cut_down():
 
 
 def test_a_search_entry_carries_the_content_reports_place_tags():
-    (feed,) = build_feeds([STATIC], {}, {})
+    (feed,) = build_feeds([STATIC], {})
     content = FeedContent(
         url="https://a.org/gtfs.zip",
         outcome="ok",
@@ -430,7 +430,7 @@ def test_a_search_entry_carries_the_content_reports_place_tags():
         latitude=42.0,
         longitude=-71.0,
     )
-    (placed,) = build_feeds([STATIC.with_place(place)], {}, {})
+    (placed,) = build_feeds([STATIC.with_place(place)], {})
     entry = artifacts.search_entry(placed, {}, contents)
     assert entry["pt"] == ["Canada", "Ontario", "Boston", "Toronto"]
     assert "pt" not in artifacts.search_entry(feed, {})
@@ -463,7 +463,7 @@ def test_agencies_and_overlaps_reach_feeds_and_search():
         "https://city.org/g.zip": facts("https://city.org/g.zip", "City Bus"),
     }
     agg, city = sorted(
-        build_feeds([STATIC, other], {}, {}, contents),
+        build_feeds([STATIC, other], {}, None, contents),
         key=lambda feed: len(feed.agencies),
         reverse=True,
     )
@@ -477,7 +477,7 @@ def test_agencies_and_overlaps_reach_feeds_and_search():
     search = artifacts.search_entry(city, {}, contents)
     assert (search["ac"], search["ov"]) == (1, [[agg.feed_id, "containedIn"]])
 
-    (alone,) = build_feeds([STATIC], {}, {})
+    (alone,) = build_feeds([STATIC], {})
     assert not {"agencies", "agencyKeys", "agencyCount", "overlaps"} & set(
         artifacts.feed_entry(alone, {})
     )
@@ -582,7 +582,7 @@ def test_source_stats_counts_catalogs_overlap_and_join_evidence():
         "https://mirror.org/b.zip": stored("https://mirror.org/b.zip", "ok", "bb", 5),
         "https://c.org/g.zip": stored("https://c.org/g.zip", "too_large"),
     }
-    feeds = build_feeds(rows, {}, {}, contents)
+    feeds = build_feeds(rows, {}, None, contents)
     doc = json.loads(
         artifacts.source_stats_document(rows, feeds, NOW, contents, fetched)
     )

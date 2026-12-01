@@ -28,7 +28,7 @@ def test_overlap_counts_feeds_urls_and_bodies_per_catalog_pair():
         "https://b.org/g.zip": content("https://b.org/g.zip", "bb"),
         "https://mirror.org/b.zip": content("https://mirror.org/b.zip", "bb"),
     }
-    feeds = build_feeds(rows, {}, {}, contents)
+    feeds = build_feeds(rows, {}, None, contents)
     result = overlap(rows, feeds, contents)
 
     assert result.combos == {

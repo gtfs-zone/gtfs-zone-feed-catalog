@@ -17,11 +17,10 @@ from gtfs_zone_feed_catalog.assets.feeds import (
     Feed,
     Overlap,
     Side,
-    assign_ids,
     build_feeds,
     feed_state,
     group,
-    load_existing,
+    load_history,
     load_moved,
     moved_to,
     normalize_agency,
@@ -71,7 +70,7 @@ def test_split_rt_endpoints_on_one_path_become_one_feed():
         row("md:mdb-2:rt", trip_updates="https://rt.example.org/x/trips"),
         row("md:mdb-3:rt", alerts="https://rt.example.org/x/alerts"),
     ]
-    feeds = build_feeds(rows, {}, {})
+    feeds = build_feeds(rows, {})
     assert len(feeds) == 1
     assert set(feeds[0].urls) == {"vehicles", "trip_updates", "alerts"}
 
@@ -202,18 +201,13 @@ def test_identical_zips_link_whether_or_not_they_read():
     assert len(group(rows, unreadable)) == 1
 
 
-def test_two_feeds_joined_again_take_the_lower_id():
-    existing = {"f-b": {"md:mdb-1:static"}, "f-a": {"tl:f-a:static"}}
-    assert assign_ids([["md:mdb-1:static", "tl:f-a:static"]], existing) == ["f-a"]
-
-
 def test_name_prefers_an_operator_then_a_provider_then_the_agency():
     tl = row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip")
     md = row("md:mdb-1:static", kind="static", scheduled="https://a.org/g.zip")
     ntd = row("ntd:a:static", kind="static", scheduled="https://a.org/g.zip")
     # No operator or provider anywhere: a Mobility Database name, then any.
-    assert build_feeds([tl, ntd], {}, {})[0].name == "ntd:a:static"
-    assert build_feeds([tl, md, ntd], {}, {})[0].name == "md:mdb-1:static"
+    assert build_feeds([tl, ntd], {})[0].name == "ntd:a:static"
+    assert build_feeds([tl, md, ntd], {})[0].name == "md:mdb-1:static"
 
     content = FeedContent(
         url="https://a.org/g.zip",
@@ -223,14 +217,14 @@ def test_name_prefers_an_operator_then_a_provider_then_the_agency():
         facts={"agencies": [{"name": "A Transit"}]},
     )
     contents = {"https://a.org/g.zip": content}
-    assert build_feeds([tl, md], {}, {}, contents)[0].name == "A Transit"
+    assert build_feeds([tl, md], {}, None, contents)[0].name == "A Transit"
 
     provided = replace(md, name="Metro (Bus)", operator_name="Metro")
-    (feed,) = build_feeds([tl, provided], {}, {}, contents)
+    (feed,) = build_feeds([tl, provided], {}, None, contents)
     assert (feed.name, feed.subtitle) == ("Metro", "Bus")
 
     operated = replace(tl, name="MTA", operator_name="Metro Transit Authority")
-    assert build_feeds([operated, provided], {}, {}, contents)[0].name == "MTA"
+    assert build_feeds([operated, provided], {}, None, contents)[0].name == "MTA"
 
 
 def test_an_ntd_agency_ranks_after_the_schedule_and_before_row_names():
@@ -241,7 +235,7 @@ def test_an_ntd_agency_ranks_after_the_schedule_and_before_row_names():
         name="King County",
         operator_name="King County",
     )
-    assert build_feeds([tl, md, ntd], {}, {})[0].name == "King County"
+    assert build_feeds([tl, md, ntd], {})[0].name == "King County"
 
     content = FeedContent(
         url="https://a.org/g.zip",
@@ -251,7 +245,7 @@ def test_an_ntd_agency_ranks_after_the_schedule_and_before_row_names():
         facts={"agencies": [{"name": "King County Metro"}]},
     )
     contents = {"https://a.org/g.zip": content}
-    assert build_feeds([tl, ntd], {}, {}, contents)[0].name == "King County Metro"
+    assert build_feeds([tl, ntd], {}, None, contents)[0].name == "King County Metro"
 
 
 def test_ntd_agencies_sharing_a_weblink_are_one_feed_with_a_text_place():
@@ -262,7 +256,7 @@ def test_ntd_agencies_sharing_a_weblink_are_one_feed_with_a_text_place():
         row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip"),
     ]
     rows[0] = rows[0].with_place(place)
-    (feed,) = build_feeds(rows, {}, {})
+    (feed,) = build_feeds(rows, {})
     assert len(feed.members) == 3
     assert feed.place == place
 
@@ -274,7 +268,7 @@ def test_coordinates_come_from_any_placed_member():
         row("md:mdb-1:rt", vehicles="https://a.org/rt/vehicles").with_place(place),
     ]
     rows.append(row("tl:f-a:rt", vehicles="https://a.org/rt/alerts"))
-    assert build_feeds(rows, {}, {})[0].place == place
+    assert build_feeds(rows, {})[0].place == place
 
 
 def test_role_state_is_usable_when_any_url_answers():
@@ -306,7 +300,7 @@ def test_role_state_is_usable_when_any_url_answers():
         ),
         "https://a.org/rt/vehicles": ok("https://a.org/rt/vehicles"),
     }
-    (feed,) = build_feeds(rows, results, {})
+    (feed,) = build_feeds(rows, results)
     assert feed.role_state == {"scheduled": UP, "vehicles": UP}
     # A dead duplicate does not take the feed down while another URL answers.
     assert feed.state == UP
@@ -316,7 +310,7 @@ def test_role_state_is_usable_when_any_url_answers():
 
 
 def test_a_feed_with_nothing_checked_is_unknown():
-    (feed,) = build_feeds([row("transitous:a:rt", vehicles="/amtrak/vp.pb")], {}, {})
+    (feed,) = build_feeds([row("transitous:a:rt", vehicles="/amtrak/vp.pb")], {})
     assert feed.state == UNKNOWN
     assert feed.role_state == {"vehicles": UNKNOWN}
 
@@ -346,31 +340,13 @@ def test_one_dead_realtime_duplicate_leaves_the_feed_up():
         "https://a.org/TripUpdate.pb": ok("https://a.org/TripUpdate.pb"),
         "https://a.org/TripUpdate.pbb": failed("https://a.org/TripUpdate.pbb"),
     }
-    (feed,) = build_feeds(rows, results, {})
+    (feed,) = build_feeds(rows, results)
     assert feed.state == UP
 
     del results["https://a.org/TripUpdate.pb"]
     results["https://a.org/TripUpdate.pb"] = failed("https://a.org/TripUpdate.pb")
-    (feed,) = build_feeds(rows, results, {})
+    (feed,) = build_feeds(rows, results)
     assert feed.state == PARTIAL
-
-
-def test_ids_are_minted_deterministically_and_reused_by_overlap():
-    groups = [["a", "b"], ["c"]]
-    first = assign_ids(groups, {})
-    assert first == assign_ids(groups, {})
-    assert all(feed_id.startswith("f-") for feed_id in first)
-
-    existing = {first[0]: {"a", "b"}, first[1]: {"c"}}
-    # "c" joins a, b: the bigger overlap keeps its id, "c"'s id is left free.
-    assert assign_ids([["a", "b", "c"]], existing) == [first[0]]
-
-
-def test_a_split_feed_keeps_its_id_on_the_larger_part():
-    existing = {"f-old": {"a", "b", "c"}}
-    result = assign_ids([["a"], ["b", "c"]], existing)
-    assert result[1] == "f-old"
-    assert result[0] != "f-old"
 
 
 def _history(rows, results):
@@ -383,12 +359,12 @@ def test_a_feed_id_survives_a_member_being_added(session_factory):
         row("md:mdb-2:rt", trip_updates="https://rt.example.org/x/trips"),
     ]
     _history(rt, {})
-    (before,) = build_feeds(rt, {}, load_existing())
+    (before,) = build_feeds(rt, {}, load_history())
     persist([before])
 
     grown = [*rt, row("md:mdb-3:rt", alerts="https://rt.example.org/x/alerts")]
     _history(grown, {})
-    (after,) = build_feeds(grown, {}, load_existing())
+    (after,) = build_feeds(grown, {}, load_history())
     persist([after])
 
     assert after.feed_id == before.feed_id
@@ -402,17 +378,17 @@ def test_a_feed_that_loses_its_group_is_kept_absent_and_returns(session_factory)
     b = [row("tl:f-b:static", kind="static", scheduled="https://b.org/g.zip")]
 
     _history(a + b, {})
-    first = build_feeds(a + b, {}, load_existing())
+    first = build_feeds(a + b, {}, load_history())
     persist(first)
     a_id = next(f.feed_id for f in first if f.members == ("tl:f-a:static",))
 
     _history(b, {})
-    persist(build_feeds(b, {}, load_existing()))
+    persist(build_feeds(b, {}, load_history()))
     with session_factory() as session:
         assert session.get(FeedRecord, a_id).present is False
 
     _history(a + b, {})
-    again = build_feeds(a + b, {}, load_existing())
+    again = build_feeds(a + b, {}, load_history())
     persist(again)
     assert a_id in {f.feed_id for f in again}
     with session_factory() as session:
@@ -421,7 +397,8 @@ def test_a_feed_that_loses_its_group_is_kept_absent_and_returns(session_factory)
 
 def test_moved_to_names_the_feed_holding_most_members():
     a = row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip")
-    (feed,) = build_feeds([a], {}, {"f-new": {"tl:f-a:static"}})
+    (feed,) = build_feeds([a], {})
+    feed = replace(feed, feed_id="f-new")
     members = {"f-old": {"tl:f-a:static", "md:gone:static"}, "f-new": set()}
     assert moved_to(members, [feed]) == {"f-old": "f-new"}
     assert moved_to({"f-lost": {"md:gone:static"}}, [feed]) == {}
@@ -431,14 +408,14 @@ def test_a_feed_merged_into_another_is_moved_to_it(session_factory):
     a = [row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip")]
     b = [row("md:mdb-1:static", kind="static", scheduled="https://b.org/g.zip")]
     _history(a + b, {})
-    first = build_feeds(a + b, {}, load_existing())
+    first = build_feeds(a + b, {}, load_history())
     persist(first)
     ids = {f.members[0]: f.feed_id for f in first}
 
     # b's row now also lists a's URL, so the two are one feed.
     joined = [*a, replace(b[0], urls={"scheduled": "http://a.org/g.zip"})]
     _history(joined, {})
-    (merged,) = build_feeds(joined, {}, load_existing())
+    (merged,) = build_feeds(joined, {}, load_history())
     persist([merged])
     loser = ({*ids.values()} - {merged.feed_id}).pop()
     assert load_moved() == {loser: merged.feed_id}
@@ -455,7 +432,7 @@ def test_a_feed_named_for_its_operator_keeps_the_providers_subtitle():
         name="Metropolitan Transit Authority (Brooklyn Bus)",
         operator_name="Metropolitan Transit Authority",
     )
-    (feed,) = build_feeds([tl, md], {}, {})
+    (feed,) = build_feeds([tl, md], {})
     assert (feed.name, feed.subtitle) == ("MTA", "Brooklyn Bus")
 
 
@@ -475,7 +452,7 @@ def test_feeds_sharing_a_name_get_fallback_subtitles():
         operator_name="Other",
     )
     feeds = {
-        f.urls["scheduled"][0]: f for f in build_feeds([brooklyn, bronx, other], {}, {})
+        f.urls["scheduled"][0]: f for f in build_feeds([brooklyn, bronx, other], {})
     }
     assert feeds["https://s3.example.org/b.zip"].subtitle == "mtanyctbusbrooklyn"
     assert feeds["https://s3.example.org/bx.zip"].subtitle == "mtanyctbusbronx"
@@ -501,7 +478,7 @@ def test_a_fallback_subtitle_prefers_the_schedules_agency_then_the_file_name():
             "https://a.org/west.zip", agencies=[{"name": "Metro"}]
         ),
     }
-    feeds = {f.urls["scheduled"][0]: f for f in build_feeds([a, b], {}, {}, contents)}
+    feeds = {f.urls["scheduled"][0]: f for f in build_feeds([a, b], {}, None, contents)}
     assert feeds["https://a.org/east.zip"].subtitle == "Metro East"
     assert feeds["https://a.org/west.zip"].subtitle == "west"
 
@@ -568,7 +545,7 @@ def test_agencies_and_bbox_come_from_every_scheduled_url():
         "https://a.org/1.zip": located("https://a.org/1.zip", [0, 0, 1, 1], "A", "B"),
         "https://a.org/2.zip": located("https://a.org/2.zip", [2, 2, 3, 3], "b", "C"),
     }
-    (feed,) = build_feeds(two, {}, {}, contents)
+    (feed,) = build_feeds(two, {}, None, contents)
     assert feed.agencies == ("A", "B", "C")
     assert feed.bbox == (0, 0, 3, 3)
 
@@ -595,7 +572,7 @@ def test_an_aggregate_contains_the_feeds_whose_agencies_it_has():
             "https://far.org/g.zip", [50, 50, 51, 51], "City Bus"
         ),
     }
-    feeds = build_feeds(rows, {}, {}, contents)
+    feeds = build_feeds(rows, {}, None, contents)
     by_url = {feed.urls["scheduled"][0]: feed for feed in feeds}
     agg = by_url["https://agg.org/all.zip"]
     city = by_url["https://city.org/g.zip"]
@@ -663,7 +640,7 @@ def scored_feeds(prints: dict[str, FeedFingerprint]) -> dict[str, Feed]:
         )
         for host, (box, names) in facts.items()
     }
-    feeds = build_feeds(rows, {}, {}, contents, prints.get)
+    feeds = build_feeds(rows, {}, None, contents, prints.get)
     return {feed.zips[0]: feed for feed in feeds}
 
 
@@ -726,6 +703,6 @@ def test_a_multi_agency_feed_keeps_its_catalog_name():
         "feedInfo": {"publisher": "DELFI e.V."},
     }
     contents = {"https://a.org/de.zip": content("https://a.org/de.zip", **facts)}
-    feed = build_feeds([md], {}, {}, contents)[0]
+    feed = build_feeds([md], {}, None, contents)[0]
     assert feed.name == "Rursee-Schifffahrt KG"
     assert len(feed.agencies) == 3

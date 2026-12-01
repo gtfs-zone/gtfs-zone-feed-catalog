@@ -135,12 +135,26 @@ remain shared and are a strict subset of the other's is `containedIn` it and
 the other `contains` it; otherwise both `share`. Overlaps are published, never
 joined.
 
-Feed ids (`f-<10 hex>`) go in shareable URLs, so they are persisted and sticky:
-each group takes the id of the existing feed it shares the most members with
-(greedy, largest overlap first; on a split the larger part keeps the id), and
-a new id is minted only for a group sharing none. A feed whose group vanishes
-is kept absent, with its members, for the absent-retention window, so it gets
-its id back if the group returns.
+Feed ids (`f-<10 hex>`) go in shareable URLs. A feed's id is the first 10 hex
+of sha256 of its anchor's identity (`feed_ids.py`). The anchor is the member
+first seen earliest (`source.first_seen`, ties to the smaller row id), so a
+join keeps the oldest member's id and a split gives each part the id it had
+before the join. An absent row stays a member of its last feed until retention
+deletes its `source` row; then the next oldest member is the anchor.
+
+A row's identity is its own row id, unless it succeeds a row that is absent
+from its source: it then carries that row's identity and takes its
+`first_seen`. Successors are a Transitland row whose `supersedes_ids` names the
+old onestop id, the one row a Mobility Database row `redirects` to, and the
+only present NTD row of an `ntd_id` after the one row of it last seen before.
+`source.predecessor` stores the link (the predecessor while it is listed, then
+the identity it passed on), so an id outlives its predecessor's row. A
+predecessor that returns takes its identity back. Accepted errors: Transitous
+renames, Transitland renames without `supersedes_ids`, and an NTD agency with
+several URLs swapping one keep no id.
+
+An id no group takes any more is kept absent, with `moved_to` the feed holding
+most of its members; `feeds.json` publishes these as `moved`.
 
 Coordinates come from the Mobility Database only. DMFR carries no place data, so
 Transitland-only rows are unplaced unless a cross-link supplies coordinates. NTD
