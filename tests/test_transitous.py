@@ -190,9 +190,7 @@ def test_a_reference_joins_the_row_it_names_and_a_dangling_one_is_dropped():
     # The Atlas lists no f-u-flix~flixbus here.
     assert "transitous:eu/flix:static" not in by_id(rows)
     adelaide = [
-        feed
-        for feed in build_feeds(rows, {}, {})
-        if "md:mdb-1772:static" in feed.members
+        feed for feed in build_feeds(rows, {}) if "md:mdb-1772:static" in feed.members
     ]
     (feed,) = adelaide
     assert set(feed.members) == {
@@ -222,7 +220,7 @@ def test_a_reference_without_a_spec_joins_a_realtime_row():
         ]
     }
     rows = drop_dangling([atlas, *build_sources(regions)])
-    (feed,) = build_feeds(rows, {}, {})
+    (feed,) = build_feeds(rows, {})
     assert feed.members == (
         "tl:f-r7h-translink~rt:rt",
         "transitous:au-qld/Translink-SEQ:static",
@@ -285,7 +283,7 @@ def test_a_realtime_url_under_several_names_pairs_with_none():
     assert (
         rows["transitous:au-nsw/TfNSW-GSBC001:rt"].feed_id == "au-nsw/TfNSW-GSBC001/rt"
     )
-    feeds = sorted(build_feeds(list(rows.values()), {}, {}), key=lambda f: f.members)
+    feeds = sorted(build_feeds(list(rows.values()), {}, None), key=lambda f: f.members)
     assert [feed.members for feed in feeds] == [
         ("transitous:au-nsw/TfNSW-GSBC001:rt", "transitous:au-nsw/TfNSW-GSBC002:rt"),
         ("transitous:au-nsw/TfNSW-GSBC001:static",),

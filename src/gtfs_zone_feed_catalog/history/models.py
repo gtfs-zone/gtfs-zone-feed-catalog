@@ -67,6 +67,9 @@ class SourceRecord(Base):
     # False once a catalog stops listing it. Kept for the retention window so a
     # feed that vanishes for a week and returns does not lose its history.
     present: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # The row this one succeeds, while that row is listed; then the row whose
+    # identity it carries. See ``feed_ids``.
+    predecessor: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     __table_args__ = (
         Index("ix_source_present_last_seen", "present", "last_seen_in_catalog"),

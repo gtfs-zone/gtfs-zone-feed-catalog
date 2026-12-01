@@ -229,6 +229,31 @@ def test_non_gtfs_specs_and_urlless_feeds_are_dropped():
     assert build_sources(docs) == []
 
 
+def test_supersedes_ids_are_carried_on_every_row_of_the_feed():
+    docs = [
+        (
+            "a",
+            {
+                "feeds": [
+                    {
+                        "id": "f-new",
+                        "spec": "gtfs",
+                        "supersedes_ids": ["f-old"],
+                        "urls": {
+                            "static_current": "https://example.org/a.zip",
+                            "realtime_alerts": "https://example.org/sa.pb",
+                        },
+                    }
+                ]
+            },
+        )
+    ]
+    assert [row.supersedes_ids for row in build_sources(docs)] == [
+        ("f-old",),
+        ("f-old",),
+    ]
+
+
 def test_humanize_drops_the_geohash_only_when_a_name_remains():
     assert humanize_feed_id("f-9q8-samtrans") == "samtrans"
     assert humanize_feed_id("f-columbia~county~transit") == "columbia county transit"

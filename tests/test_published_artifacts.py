@@ -26,7 +26,7 @@ ROWS = [
         urls={"scheduled": "https://example.org/a.zip"},
     )
 ]
-FEEDS = build_feeds(ROWS, {}, {})
+FEEDS = build_feeds(ROWS, {})
 UP = {"tl:f-a:static": SourceStatus("tl:f-a:static", "up", status_code=200)}
 DOWN = {"tl:f-a:static": SourceStatus("tl:f-a:static", "down", status_code=500)}
 

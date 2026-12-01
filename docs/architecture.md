@@ -30,7 +30,7 @@ The published documents, all shaped in `artifacts.py`:
 | Artifact | What it holds |
 |---|---|
 | `feeds.json` | One entry per logical feed: `members` (row ids), `urls` (role to URLs, best first), `state`, `roleState`, `auth` (roles only behind a key), `staticBytes`, `lastModified`, `since`, `neverUp` (down, and never seen up by any check), `content` (last download's outcome and, when ok, service range, publisher, version and counts), `licenses` (members' license URLs), `catalogLinks` (members' Transitland / Mobility Database pages and Transitous region files), `agencies` and `agencyCount` (over every scheduled URL, one per normalized name, sorted by it), `agencyKeys` (those normalized names, same order: lowercase, no accents or punctuation, spaces collapsed; what `overlaps` and agency pages match on), `overlaps` (`feedId`, `kind`: `contains` / `containedIn` / `shares`, shared `agencies`, and, when one was scored, per agency (null where unscored) `scores`, its edge containment, and `counts`: `here` and `there`, this feed's and the other's `segments` (edges), `segmentsFound` (those within one cell of an edge of the other feed), `stops` (cells) and `stopsFound`), place. Top-level `moved`: an absent feed id to the present feed its members joined. What a load list reads |
-| `sources.json` | The raw catalog rows, field-compatible with the old `atlas-feeds.json`; `feed_references` (what a realtime or Transitous row references) and `skip_reason` (a row its catalog lists but does not use) when set |
+| `sources.json` | The raw catalog rows, field-compatible with the old `atlas-feeds.json`; `feed_references` (what a realtime or Transitous row references), `skip_reason` (a row its catalog lists but does not use), `supersedes_ids` (Transitland: the onestop ids a feed replaces) and `redirects` (Mobility Database: the mdb ids that replace a feed) when set |
 | `status.json` | Per-row check facts (code, error, latency, failures, since, never_up); also what a snapshot hashes |
 | `search.json` | `feeds.json` cut down, with short keys, to what a feed picker lists and searches: name, subtitle, alt names (rows', operators', agencies'), place, place tags (`pt`: the countries, regions and municipalities of the feed's stations, from `feed_contents`, minus the place's parts), state, `roleState`, URLs, auth, size, date, agency count (`ac`), overlaps (`ov`: `[feedId, kind]`). What every app's picker and the sites landing page fetch |
 | `summary.json` | Counts by catalog, kind, state and country, for rows and under `feeds` for feeds |
@@ -135,12 +135,26 @@ remain shared and are a strict subset of the other's is `containedIn` it and
 the other `contains` it; otherwise both `share`. Overlaps are published, never
 joined.
 
-Feed ids (`f-<10 hex>`) go in shareable URLs, so they are persisted and sticky:
-each group takes the id of the existing feed it shares the most members with
-(greedy, largest overlap first; on a split the larger part keeps the id), and
-a new id is minted only for a group sharing none. A feed whose group vanishes
-is kept absent, with its members, for the absent-retention window, so it gets
-its id back if the group returns.
+Feed ids (`f-<10 hex>`) go in shareable URLs. A feed's id is the first 10 hex
+of sha256 of its anchor's identity (`feed_ids.py`). The anchor is the member
+first seen earliest (`source.first_seen`, ties to the smaller row id), so a
+join keeps the oldest member's id and a split gives each part the id it had
+before the join. An absent row stays a member of its last feed until retention
+deletes its `source` row; then the next oldest member is the anchor.
+
+A row's identity is its own row id, unless it succeeds a row that is absent
+from its source: it then carries that row's identity and takes its
+`first_seen`. Successors are a Transitland row whose `supersedes_ids` names the
+old onestop id, the one row a Mobility Database row `redirects` to, and the
+only present NTD row of an `ntd_id` after the one row of it last seen before.
+`source.predecessor` stores the link (the predecessor while it is listed, then
+the identity it passed on), so an id outlives its predecessor's row. A
+predecessor that returns takes its identity back. Accepted errors: Transitous
+renames, Transitland renames without `supersedes_ids`, and an NTD agency with
+several URLs swapping one keep no id.
+
+An id no group takes any more is kept absent, with `moved_to` the feed holding
+most of its members; `feeds.json` publishes these as `moved`.
 
 Coordinates come from the Mobility Database only. DMFR carries no place data, so
 Transitland-only rows are unplaced unless a cross-link supplies coordinates. NTD

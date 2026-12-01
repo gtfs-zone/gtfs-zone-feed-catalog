@@ -189,6 +189,7 @@ def build_sources(docs: Iterable[tuple[str, dict]]) -> list[Source]:
                 trip_updates=urls.get("realtime_trip_updates", ""),
                 alerts=urls.get("realtime_alerts", ""),
                 license_url=license_url,
+                supersedes_ids=tuple(feed.get("supersedes_ids") or ()),
             ):
                 # The corpus repeats a feed id across files often enough to matter.
                 if row.source_id in seen:

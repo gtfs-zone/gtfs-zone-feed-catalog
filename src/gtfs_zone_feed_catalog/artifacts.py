@@ -193,6 +193,10 @@ def source_row(source: Source, status: SourceStatus | None) -> dict[str, Any]:
         row["feed_references"] = list(source.feed_references)
     if source.skip_reason:
         row["skip_reason"] = source.skip_reason
+    if source.supersedes_ids:
+        row["supersedes_ids"] = list(source.supersedes_ids)
+    if source.redirects:
+        row["redirects"] = list(source.redirects)
     if status is not None:
         row["state"] = status.state
     return row

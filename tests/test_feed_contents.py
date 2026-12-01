@@ -57,7 +57,7 @@ ROW = Source(
     urls={"scheduled": URL},
     place=Place(country_code="US"),
 )
-(FEED,) = build_feeds([ROW], {}, {})
+(FEED,) = build_feeds([ROW], {})
 
 
 def test_an_entry_parses_onto_its_normalized_url():
