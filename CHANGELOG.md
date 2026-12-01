@@ -1,3 +1,10 @@
+## v0.23.0 (2026-12-01)
+
+### Feat
+
+- **feeds**: feed ids from the oldest member's identity
+- **sources**: read Transitland supersedes_ids and Mobility Database redirects
+
 ## v0.22.1 (2026-11-30)
 
 ## v0.22.0 (2026-11-29)
