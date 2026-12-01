@@ -169,14 +169,14 @@ STATIC = Source(
     urls={"scheduled": "https://a.org/gtfs.zip"},
     place=Place(country_code="US", latitude=40.0, longitude=-74.0),
 )
+# The realtime half of STATIC's catalog entry, so one feed with it.
 REALTIME = Source(
-    source_id="md:mdb-2:rt",
+    source_id="md:mdb-1:rt",
     catalog="mobilitydatabase",
     kind="rt",
-    feed_id="mdb-2",
+    feed_id="mdb-1",
     name="Metro RT",
     urls={"vehicles": "https://a.org/rt/vehicles"},
-    feed_references=("mdb-1",),
     license_url="https://a.org/license",
 )
 MODIFIED = datetime(2026, 9, 1, tzinfo=UTC)
@@ -199,7 +199,7 @@ def test_a_feed_entry_carries_roles_state_size_and_place():
     since = datetime(2026, 8, 1, tzinfo=UTC)
     statuses = {
         "md:mdb-1:static": SourceStatus("md:mdb-1:static", "up", since=since),
-        "md:mdb-2:rt": SourceStatus("md:mdb-2:rt", "up", since=NOW),
+        "md:mdb-1:rt": SourceStatus("md:mdb-1:rt", "up", since=NOW),
     }
     document = json.loads(
         artifacts.feeds_document([feed], statuses, NOW, sources=[STATIC, REALTIME])
@@ -208,7 +208,7 @@ def test_a_feed_entry_carries_roles_state_size_and_place():
     (entry,) = document["feeds"]
     assert entry["feedId"] == feed.feed_id
     assert entry["name"] == "Metro"
-    assert entry["members"] == ["md:mdb-1:static", "md:mdb-2:rt"]
+    assert entry["members"] == ["md:mdb-1:rt", "md:mdb-1:static"]
     assert entry["urls"] == {
         "scheduled": ["https://a.org/gtfs.zip"],
         "vehicles": ["https://a.org/rt/vehicles"],
@@ -224,8 +224,26 @@ def test_a_feed_entry_carries_roles_state_size_and_place():
     assert entry["licenses"] == ["https://a.org/license"]
     assert entry["catalogLinks"] == [
         "https://mobilitydatabase.org/feeds/gtfs/mdb-1",
-        "https://mobilitydatabase.org/feeds/gtfs_rt/mdb-2",
+        "https://mobilitydatabase.org/feeds/gtfs_rt/mdb-1",
     ]
+
+
+def test_a_realtime_feed_and_the_schedule_it_references_are_linked():
+    rt = Source(
+        source_id="md:mdb-2:rt",
+        catalog="mobilitydatabase",
+        kind="rt",
+        feed_id="mdb-2",
+        name="Metro RT",
+        urls={"vehicles": "https://b.org/rt/vehicles"},
+        feed_references=("mdb-1",),
+    )
+    by_member = {feed.members[0]: feed for feed in build_feeds([STATIC, rt], {})}
+    schedule, realtime = by_member["md:mdb-1:static"], by_member["md:mdb-2:rt"]
+    assert artifacts.feed_entry(schedule, {})["realtime"] == [realtime.feed_id]
+    assert artifacts.feed_entry(realtime, {})["schedules"] == [schedule.feed_id]
+    assert artifacts.search_entry(realtime, {})["sc"] == [schedule.feed_id]
+    assert "sc" not in artifacts.search_entry(schedule, {})
 
 
 def test_a_feed_lists_the_answering_schedule_first():
@@ -341,7 +359,7 @@ def test_a_partial_feed_is_partial_since_its_down_realtime_row():
     (feed,) = build_feeds([STATIC, REALTIME], results)
     statuses = {
         "md:mdb-1:static": SourceStatus("md:mdb-1:static", "up", since=NOW),
-        "md:mdb-2:rt": SourceStatus("md:mdb-2:rt", "down", since=MODIFIED),
+        "md:mdb-1:rt": SourceStatus("md:mdb-1:rt", "down", since=MODIFIED),
     }
     entry = artifacts.feed_entry(feed, statuses)
     assert (entry["state"], entry["since"]) == ("partial", MODIFIED.isoformat())
@@ -569,7 +587,7 @@ def test_source_stats_counts_catalogs_overlap_and_join_evidence():
         stats_row("ntd:1:static", urls={"scheduled": "https://mirror.org/b.zip"}),
         # One entry split into static and realtime rows: one entry, no join.
         stats_row("md:mdb-2:static", urls={"scheduled": "https://c.org/g.zip"}),
-        stats_row("md:mdb-2:rt", kind="rt", urls={"vehicles": "https://c.org/vp"}),
+        stats_row("md:mdb-1:rt", kind="rt", urls={"vehicles": "https://c.org/vp"}),
     ]
     contents = {
         "https://b.org/g.zip": ok("https://b.org/g.zip", "bb"),
