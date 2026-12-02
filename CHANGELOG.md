@@ -1,3 +1,10 @@
+## v0.24.0 (2026-12-02)
+
+### Feat
+
+- **source-stats**: listings of every feed by catalogs, with levels
+- **feeds**: join rows on identity only, link feeds by reference
+
 ## v0.23.0 (2026-12-01)
 
 ### Feat
