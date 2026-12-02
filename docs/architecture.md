@@ -186,7 +186,7 @@ not hidden.
 | `FETCH_MAX_BYTES` | Largest body `feed_fetch` stores (default 2,000,000,000) |
 | `FETCH_BODY_MAX_BYTES` | Largest non-zip body it stores (default 1,000,000) |
 | `FETCH_WORKDIR` | Where downloads are written before upload, and zips and the locality file copied for `feed_facts`; blank is the system temp dir |
-| `FACTS_WORKERS` | Zips `feed_facts` scans at once, each in a process of its own (default 2) |
+| `FACTS_WORKERS` | Zips `feed_facts` scans at once, each in a process of its own (default 4) |
 | `LOCALITIES_MEMORY` | duckdb `memory_limit` for the `localities` build (default `4GB`) |
 | `FACTS_WORKER_MEMORY` | Address space cap per facts worker in bytes (default 3,000,000,000); a zip over it is stored as `memory` |
 | `STATE_RETENTION_DAYS` | Age at which `endpoint_state`, `endpoint_content_state` and `endpoint_version` rows are deleted (default 400) |
