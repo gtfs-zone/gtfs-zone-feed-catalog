@@ -29,12 +29,12 @@ The published documents, all shaped in `artifacts.py`:
 
 | Artifact | What it holds |
 |---|---|
-| `feeds.json` | One entry per logical feed: `members` (row ids), `urls` (role to URLs, best first), `state`, `roleState`, `auth` (roles only behind a key), `staticBytes`, `lastModified`, `since`, `neverUp` (down, and never seen up by any check), `content` (last download's outcome and, when ok, service range, publisher, version and counts), `licenses` (members' license URLs), `catalogLinks` (members' Transitland / Mobility Database pages and Transitous region files), `agencies` and `agencyCount` (over every scheduled URL, one per normalized name, sorted by it), `agencyKeys` (those normalized names, same order: lowercase, no accents or punctuation, spaces collapsed; what `overlaps` and agency pages match on), `overlaps` (`feedId`, `kind`: `contains` / `containedIn` / `shares`, shared `agencies`, and, when one was scored, per agency (null where unscored) `scores`, its edge containment, and `counts`: `here` and `there`, this feed's and the other's `segments` (edges), `segmentsFound` (those within one cell of an edge of the other feed), `stops` (cells) and `stopsFound`), place. Top-level `moved`: an absent feed id to the present feed its members joined. What a load list reads |
+| `feeds.json` | One entry per logical feed: `members` (row ids), `urls` (role to URLs, best first), `state`, `roleState`, `auth` (roles only behind a key), `staticBytes`, `lastModified`, `since`, `neverUp` (down, and never seen up by any check), `content` (last download's outcome and, when ok, service range, publisher, version and counts), `licenses` (members' license URLs), `catalogLinks` (members' Transitland / Mobility Database pages and Transitous region files), `agencies` and `agencyCount` (over every scheduled URL, one per normalized name, sorted by it), `agencyKeys` (those normalized names, same order: lowercase, no accents or punctuation, spaces collapsed; what `overlaps` and agency pages match on), `overlaps` (`feedId`, `kind`: `contains` / `containedIn` / `shares`, shared `agencies`, and, when one was scored, per agency (null where unscored) `scores`, its edge containment, and `counts`: `here` and `there`, this feed's and the other's `segments` (edges), `segmentsFound` (those within one cell of an edge of the other feed), `stops` (cells) and `stopsFound`), `schedules` (feed ids of the schedules this feed's realtime references), `realtime` (feed ids whose realtime references this feed's schedule), `siblings` (feed ids with a realtime URL differing only in its entity-type segment), place. Top-level `moved`: an absent feed id to the present feed its members joined. What a load list reads |
 | `sources.json` | The raw catalog rows, field-compatible with the old `atlas-feeds.json`; `feed_references` (what a realtime or Transitous row references), `skip_reason` (a row its catalog lists but does not use), `supersedes_ids` (Transitland: the onestop ids a feed replaces) and `redirects` (Mobility Database: the mdb ids that replace a feed) when set |
 | `status.json` | Per-row check facts (code, error, latency, failures, since, never_up); also what a snapshot hashes |
-| `search.json` | `feeds.json` cut down, with short keys, to what a feed picker lists and searches: name, subtitle, alt names (rows', operators', agencies'), place, place tags (`pt`: the countries, regions and municipalities of the feed's stations, from `feed_contents`, minus the place's parts), state, `roleState`, URLs, auth, size, date, agency count (`ac`), overlaps (`ov`: `[feedId, kind]`). What every app's picker and the sites landing page fetch |
+| `search.json` | `feeds.json` cut down, with short keys, to what a feed picker lists and searches: name, subtitle, alt names (rows', operators', agencies'), place, place tags (`pt`: the countries, regions and municipalities of the feed's stations, from `feed_contents`, minus the place's parts), state, `roleState`, URLs, auth, size, date, agency count (`ac`), overlaps (`ov`: `[feedId, kind]`), `sc` (`schedules`). What every app's picker and the sites landing page fetch |
 | `summary.json` | Counts by catalog, kind, state and country, for rows and under `feeds` for feeds |
-| `source-stats.json` | Per catalog (`catalogs`): `entries` (distinct catalog feed ids), `feeds`, `scheduleFeeds`, `onlyHere` (schedule feeds no other catalog lists), `fetch` (last fetch outcome per schedule URL, from `gtfs/index.json`), `facts` (content outcome per schedule URL), `bytes` and `distinctBytes` (stored bodies, per URL and per sha256), `countries`. `combinations` and `pairs` as `source_overlap` counts them. `duplication`: `feeds`, `multiEntry` (feeds built from more than one catalog entry), `byEvidence` (feeds where `url`, `sha256`, `cleanedHash`, `reference` or `realtimeSibling` evidence joins two entries; once per kind) and `entriesPerFeed`. Rendered in the feed-list mirror's README |
+| `source-stats.json` | Per catalog (`catalogs`): `entries` (distinct catalog feed ids), `feeds`, `scheduleFeeds`, `onlyHere` (schedule feeds no other catalog lists), `fetch` (last fetch outcome per schedule URL, from `gtfs/index.json`), `facts` (content outcome per schedule URL), `bytes` and `distinctBytes` (stored bodies, per URL and per sha256), `countries`. `combinations` and `pairs` as `source_overlap` counts them. `duplication`: `feeds`, `multiEntry` (feeds built from more than one catalog entry), `byEvidence` (feeds where `url`, `sha256`, `cleanedHash` or `reference` evidence joins two entries; once per kind) and `entriesPerFeed`. Rendered in the feed-list mirror's README |
 | `manifest.json` | sha256 and size of every other artifact; written last |
 
 `sources.json`, `feeds.json` and `manifest.json` carry a top-level `attribution`
@@ -89,7 +89,7 @@ shared with the other pipelines that read the bucket.
 ## Logical feeds
 
 Catalog rows stay the raw layer; `feeds` builds on top of them. A union-find
-joins rows on exactly eight kinds of evidence:
+joins rows only on evidence that they are the same feed:
 
 - a shared URL (http and https unified), any kind, any catalog;
 - byte-identical schedules: scheduled URLs whose stored zip has the same
@@ -98,25 +98,31 @@ joins rows on exactly eight kinds of evidence:
   (`gtfs_zone_feed_fetch.cleaned`: every GTFS file but feed_info, row and
   column order, BOM, CRLF, quoting and zip layout ignored, ids and column sets
   kept);
-- an MDB realtime row's `feed_references` to an MDB static row;
 - a Transitous row's reference (`mdb-id`, `transitland-atlas-id`) to that
   catalog feed's rows, of either kind;
-- a Transitland realtime feed to its operator's schedule, when the operator
-  (top-level or nested in a feed) has exactly one schedule and every operator
-  of the realtime feed names the same one;
-- realtime URLs on the same host and path differing only in a final
-  `vehicles`/`vehiclepositions`/`trips`/`tripupdates`/`alerts`/`servicealerts`
-  segment (case, `_`/`-` and extension ignored; the query must match);
 - the static and rt rows one catalog feed was split into. A Transitous
   catalog feed is the sources of one name in a region, which is how
   Transitous pairs realtime with a schedule; a realtime URL listed under more
   than one name pairs with none of them.
 
-No fuzzy name matching and no override file yet, so the rules **can
-false-merge** (a regional schedule that several agencies' realtime feeds all
-reference makes them one feed, as does a regional schedule that is several
-Transitland operators' only one; PTV's nested-zip feeds sharing one download
-are one feed) and a wrong link can only be undone by changing the rules. Names:
+Evidence that one feed uses another links the two feeds in `feeds.json`
+instead of joining them:
+
+- `schedules` / `realtime`: an MDB realtime row's `feed_references` to an MDB
+  static row, and a Transitland realtime feed to its operator's schedule, when
+  the operator (top-level or nested in a feed) has exactly one schedule and
+  every operator of the realtime feed names the same one;
+- `siblings`: realtime URLs on the same host and path differing only in a
+  final `vehicles`/`vehiclepositions`/`trips`/`tripupdates`/`alerts`/
+  `servicealerts` segment (case, `_`/`-` and extension ignored; the query must
+  match).
+
+So a regional schedule that several agencies' realtime feeds reference stays
+one feed, linked from each of theirs, and one system's realtime listed as a
+row per entity type (common in the MDB) can be several realtime-only feeds
+linked to the same schedule. No fuzzy name matching and no override file, so
+a wrong join (PTV's nested-zip feeds sharing one download are one feed) can
+only be undone by changing the rules. Names:
 a Transitland operator, then a Mobility Database provider (its feed_name
 becomes the feed's `subtitle`), then the schedule's own single agency or
 publisher from `feed_contents`, then an NTD agency, then any row's name.

@@ -64,15 +64,18 @@ def ids(groups: list[list[Source]]) -> list[list[str]]:
     return [[r.source_id for r in g] for g in groups]
 
 
-def test_split_rt_endpoints_on_one_path_become_one_feed():
+def test_split_rt_endpoints_on_one_path_are_sibling_feeds():
     rows = [
         row("md:mdb-1:rt", vehicles="https://rt.example.org/x/vehicles"),
         row("md:mdb-2:rt", trip_updates="https://rt.example.org/x/trips"),
         row("md:mdb-3:rt", alerts="https://rt.example.org/x/alerts"),
     ]
     feeds = build_feeds(rows, {})
-    assert len(feeds) == 1
-    assert set(feeds[0].urls) == {"vehicles", "trip_updates", "alerts"}
+    assert len(feeds) == 3
+    for feed in feeds:
+        others = {f.feed_id for f in feeds} - {feed.feed_id}
+        assert set(feed.siblings) == others
+        assert not feed.schedules and not feed.realtime
 
 
 def test_rt_sibling_key_ignores_case_separators_and_extension():
@@ -91,7 +94,7 @@ def test_rt_endpoints_told_apart_by_query_stay_apart():
     assert len(group(rows)) == 2
 
 
-def test_mdb_static_and_rt_linked_by_feed_references_become_one_feed():
+def test_mdb_rt_referencing_a_static_row_is_a_linked_feed():
     static = row("md:mdb-10:static", kind="static", scheduled="https://a.org/g.zip")
     rt = Source(
         source_id="md:mdb-11:rt",
@@ -103,13 +106,35 @@ def test_mdb_static_and_rt_linked_by_feed_references_become_one_feed():
         feed_references=("mdb-10",),
     )
     unrelated = row("md:mdb-12:rt", vehicles="https://c.org/vp")
-    assert ids(group([static, rt, unrelated])) == [
-        ["md:mdb-10:static", "md:mdb-11:rt"],
+    rows = [static, rt, unrelated]
+    assert ids(group(rows)) == [
+        ["md:mdb-10:static"],
+        ["md:mdb-11:rt"],
         ["md:mdb-12:rt"],
     ]
+    by_member = {feed.members[0]: feed for feed in build_feeds(rows, {})}
+    schedule, realtime = by_member["md:mdb-10:static"], by_member["md:mdb-11:rt"]
+    assert realtime.schedules == (schedule.feed_id,)
+    assert schedule.realtime == (realtime.feed_id,)
+    assert not by_member["md:mdb-12:rt"].schedules
 
 
-def test_transitland_static_and_rt_linked_by_feed_references_become_one_feed():
+def test_a_regional_schedule_referenced_by_several_agencies_stays_apart():
+    static = row("md:mdb-10:static", kind="static", scheduled="https://a.org/g.zip")
+    rts = [
+        replace(
+            row(f"md:mdb-{n}:rt", vehicles=f"https://{n}.org/vp"),
+            feed_references=("mdb-10",),
+        )
+        for n in (11, 12)
+    ]
+    feeds = build_feeds([static, *rts], {})
+    assert len(feeds) == 3
+    (schedule,) = [f for f in feeds if f.members == ("md:mdb-10:static",)]
+    assert len(schedule.realtime) == 2
+
+
+def test_transitland_rt_referencing_its_operators_schedule_is_a_linked_feed():
     static = row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip")
     rt = replace(
         row("tl:f-a~rt:rt", vehicles="https://b.org/vp"), feed_references=("f-a",)
@@ -117,10 +142,11 @@ def test_transitland_static_and_rt_linked_by_feed_references_become_one_feed():
     dangling = replace(
         row("tl:f-c~rt:rt", vehicles="https://c.org/vp"), feed_references=("f-c",)
     )
-    assert ids(group([static, rt, dangling])) == [
-        ["tl:f-a:static", "tl:f-a~rt:rt"],
-        ["tl:f-c~rt:rt"],
-    ]
+    rows = [static, rt, dangling]
+    assert ids(group(rows)) == [["tl:f-a:static"], ["tl:f-a~rt:rt"], ["tl:f-c~rt:rt"]]
+    by_member = {feed.members[0]: feed for feed in build_feeds(rows, {})}
+    assert by_member["tl:f-a~rt:rt"].schedules == (by_member["tl:f-a:static"].feed_id,)
+    assert not by_member["tl:f-c~rt:rt"].schedules
 
 
 def test_catalogs_sharing_a_url_and_one_feed_split_in_two_are_one_feed():
@@ -275,23 +301,8 @@ def test_role_state_is_usable_when_any_url_answers():
     rows = [
         row("tl:f-a:static", kind="static", scheduled="https://a.org/old.zip"),
         row("tl:f-a:rt", vehicles="https://a.org/rt/vehicles"),
-        Source(
-            source_id="md:mdb-1:static",
-            catalog="mobilitydatabase",
-            kind="static",
-            feed_id="mdb-1",
-            name="A",
-            urls={"scheduled": "https://a.org/new.zip"},
-        ),
-        Source(
-            source_id="md:mdb-2:rt",
-            catalog="mobilitydatabase",
-            kind="rt",
-            feed_id="mdb-2",
-            name="A",
-            urls={"vehicles": "https://a.org/rt/vehicles"},
-            feed_references=("mdb-1",),
-        ),
+        row("tl:f-a:mirror", kind="static", scheduled="https://a.org/new.zip"),
+        row("md:mdb-2:rt", vehicles="https://a.org/rt/vehicles"),
     ]
     results = {
         "https://a.org/old.zip": failed("https://a.org/old.zip"),
@@ -328,13 +339,12 @@ def test_the_schedule_leads_the_feed_state():
 
 
 def test_one_dead_realtime_duplicate_leaves_the_feed_up():
-    # Two catalogs list the same trip updates, one with a typo in the URL.
+    # One catalog feed lists its trip updates twice, once with a typo.
     rows = [
-        row("md:mdb-1:static", kind="static", scheduled="https://a.org/g.zip"),
-        row("md:mdb-2:rt", trip_updates="https://a.org/TripUpdate.pb"),
-        row("md:mdb-3:rt", trip_updates="https://a.org/TripUpdate.pbb"),
+        row("tl:f-a:static", kind="static", scheduled="https://a.org/g.zip"),
+        row("tl:f-a:rt", trip_updates="https://a.org/TripUpdate.pb"),
+        row("tl:f-a:typo", trip_updates="https://a.org/TripUpdate.pbb"),
     ]
-    rows = [replace(r, feed_references=("mdb-1",)) for r in rows]
     results = {
         "https://a.org/g.zip": ok("https://a.org/g.zip"),
         "https://a.org/TripUpdate.pb": ok("https://a.org/TripUpdate.pb"),
@@ -356,13 +366,13 @@ def _history(rows, results):
 def test_a_feed_id_survives_a_member_being_added(session_factory):
     rt = [
         row("md:mdb-1:rt", vehicles="https://rt.example.org/x/vehicles"),
-        row("md:mdb-2:rt", trip_updates="https://rt.example.org/x/trips"),
+        row("md:mdb-2:rt", vehicles="https://rt.example.org/x/vehicles"),
     ]
     _history(rt, {})
     (before,) = build_feeds(rt, {}, load_history())
     persist([before])
 
-    grown = [*rt, row("md:mdb-3:rt", alerts="https://rt.example.org/x/alerts")]
+    grown = [*rt, row("md:mdb-3:rt", vehicles="https://rt.example.org/x/vehicles")]
     _history(grown, {})
     (after,) = build_feeds(grown, {}, load_history())
     persist([after])

@@ -329,6 +329,14 @@ def feed_entry(
         entry["agencyCount"] = len(feed.agencies)
     if feed.overlaps:
         entry["overlaps"] = [overlap_fields(o) for o in feed.overlaps]
+    # Feeds this one is linked to but not joined with: schedules its realtime
+    # references, realtime that references its schedule, realtime siblings.
+    if feed.schedules:
+        entry["schedules"] = list(feed.schedules)
+    if feed.realtime:
+        entry["realtime"] = list(feed.realtime)
+    if feed.siblings:
+        entry["siblings"] = list(feed.siblings)
     members = [rows[m] for m in feed.members if m in (rows or {})]
     if licenses := sorted({row.license_url for row in members if row.license_url}):
         entry["licenses"] = licenses
@@ -474,6 +482,8 @@ def search_entry(
         entry["ac"] = len(feed.agencies)
     if feed.overlaps:
         entry["ov"] = [[o.feed_id, o.kind] for o in feed.overlaps]
+    if feed.schedules:
+        entry["sc"] = list(feed.schedules)
     return entry
 
 
@@ -549,7 +559,6 @@ EVIDENCE_NAMES = {
     "sha": "sha256",
     "clean": "cleanedHash",
     "ref": "reference",
-    "rt": "realtimeSibling",
 }
 
 
@@ -600,6 +609,7 @@ def _duplication(
         if key[0] in EVIDENCE_NAMES
         and members[0] in feed_of
         and len({entry_of[m] for m in members}) > 1
+        and len({feed_of.get(m) for m in members}) == 1
     }
     return {
         "feeds": len(feeds),

@@ -3,25 +3,26 @@
 Catalog rows stay the raw layer (see ``sources``). A logical feed bundles the
 rows that describe the same system, so a consumer lists it once instead of once
 per catalog and once per realtime entity type. Rows join a feed through a
-union-find over six kinds of evidence, and nothing else:
+union-find over evidence that two rows are the same feed, and nothing else:
 
 - a shared URL (``urls.link_key``), of any kind, in any catalog;
 - byte-identical schedules: scheduled URLs whose stored zip has the same
   sha256 in ``feed_contents`` (the same day's download, from ``feed_facts``);
 - identical cleaned data: readable schedules with trips and the same ``cleanedHash``
   (every GTFS file but feed_info, ignoring row and column order and packaging);
-- a realtime row's ``feed_references`` to a static row of its catalog: a
-  Mobility Database reference, or a Transitland operator's only schedule; and
-  a Transitous row's reference to the Mobility Database or Transitland row it
+- a Transitous row's reference to the Mobility Database or Transitland feed it
   lists;
-- realtime URLs that differ only in a final entity-type segment
-  (``x/vehicles``, ``x/trips``, ``x/alerts``), see ``urls.rt_sibling_key``;
 - the static and realtime rows one catalog feed was split into.
 
-No fuzzy name matching and, for now, no override file, so a wrong link cannot be
-undone except by changing the rules. The groups can false-merge: one regional
-schedule referenced by several agencies' realtime feeds makes them one feed,
-whether by MDB reference or by being each Transitland operator's only schedule.
+Evidence that one feed uses another links the two feeds instead of joining
+them: a realtime row's ``feed_references`` to a static row of its catalog (a
+Mobility Database reference, or a Transitland operator's only schedule) gives
+``schedules`` and ``realtime``, and realtime URLs that differ only in a final
+entity-type segment (``x/vehicles``, ``x/trips``, ``x/alerts``, see
+``urls.rt_sibling_key``) give ``siblings``.
+
+No fuzzy name matching and no override file, so a wrong join cannot be undone
+except by changing the rules.
 
 Feed ids go in shareable URLs. Each is a hash of one member's identity, the
 member first seen earliest (see ``feed_ids``), so a join keeps the oldest
@@ -154,6 +155,13 @@ class Feed:
     overlaps: tuple[Overlap, ...] = ()
     # Absent source ids kept as members for the retention window, sorted.
     held: tuple[str, ...] = ()
+    # Feed ids of the schedules this feed's realtime rows reference, sorted.
+    schedules: tuple[str, ...] = ()
+    # Feed ids whose realtime rows reference this feed's schedule, sorted.
+    realtime: tuple[str, ...] = ()
+    # Feed ids holding a realtime URL that differs from one of this feed's
+    # only in a final entity-type segment, sorted.
+    siblings: tuple[str, ...] = ()
 
 
 def zip_sha256(url: str, contents: dict[str, FeedContent] | None) -> str:
@@ -204,8 +212,9 @@ def links(
     contents: dict[str, FeedContent] | None = None,
     clean: bool = True,
 ) -> dict[tuple[str, ...], list[str]]:
-    """Source ids per piece of join evidence, keyed by (kind, value...). Kinds:
-    feed, url, sha, clean, rt, ref. `clean` False leaves out cleaned hashes."""
+    """Source ids per piece of evidence, keyed by (kind, value...). Kinds in
+    JOINS join rows into a feed; schedule and rt link feeds. `clean` False
+    leaves out cleaned hashes."""
     by_id = {row.source_id: row for row in rows}
     found: dict[tuple[str, ...], list[str]] = defaultdict(list)
 
@@ -221,10 +230,15 @@ def links(
             if role in RT_ROLES and (sibling := rt_sibling_key(url)):
                 found[("rt", sibling)].append(row.source_id)
         for ref in row.feed_references:
+            kind = "ref" if row.catalog == "transitous" else "schedule"
             for target in reference_targets(row, ref):
                 if target in by_id:
-                    found[("ref", row.source_id, ref)] += [row.source_id, target]
+                    found[(kind, row.source_id, ref)] += [row.source_id, target]
     return found
+
+
+# Evidence kinds that say two rows are the same feed.
+JOINS = frozenset({"feed", "url", "sha", "clean", "ref"})
 
 
 def group(
@@ -236,8 +250,9 @@ def group(
     `clean` False leaves out cleaned-hash links, to count what they join."""
     by_id = {row.source_id: row for row in rows}
     union = _UnionFind(list(by_id))
-    for members in links(rows, contents, clean).values():
-        union.union(members)
+    for key, members in links(rows, contents, clean).items():
+        if key[0] in JOINS:
+            union.union(members)
 
     groups: dict[str, list[Source]] = defaultdict(list)
     for source_id in sorted(by_id):
@@ -808,6 +823,27 @@ def load_moved() -> dict[str, str]:
     return moved
 
 
+def feed_links(
+    rows: list[Source],
+    contents: dict[str, FeedContent] | None,
+    owner: dict[str, str],
+) -> dict[str, dict[str, set[str]]]:
+    """{feed id: {schedules, realtime, siblings: feed ids}} from the evidence
+    that does not join, for rows in different feeds."""
+    found: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    for key, members in links(rows, contents).items():
+        if key[0] == "schedule":
+            source, target = owner[members[0]], owner[members[1]]
+            if source != target:
+                found[source]["schedules"].add(target)
+                found[target]["realtime"].add(source)
+        elif key[0] == "rt":
+            feeds = {owner[m] for m in members}
+            for feed_id in feeds:
+                found[feed_id]["siblings"] |= feeds - {feed_id}
+    return found
+
+
 def build_feeds(
     rows: list[Source],
     results: dict[str, CheckResult],
@@ -822,6 +858,19 @@ def build_feeds(
     built = [
         replace(build_feed(feed_id, g, results, contents), held=tuple(more))
         for feed_id, g, more in zip(ids, groups, kept, strict=True)
+    ]
+    owner = {m: feed_id for feed_id, g in zip(ids, member_ids, strict=True) for m in g}
+    linked = feed_links(rows, contents, owner)
+    built = [
+        replace(
+            feed,
+            schedules=tuple(sorted(linked[feed.feed_id]["schedules"])),
+            realtime=tuple(sorted(linked[feed.feed_id]["realtime"])),
+            siblings=tuple(sorted(linked[feed.feed_id]["siblings"])),
+        )
+        if feed.feed_id in linked
+        else feed
+        for feed in built
     ]
     told = tell_apart(built, groups, contents)
     found = overlaps(told, fingerprint)
