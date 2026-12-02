@@ -12,7 +12,8 @@ body that is not a zip (an HTML error page, a JSON answer) is kept as
 to its stored object and validators; it is written after the uploads and before
 any object no URL references is deleted, so it never names a missing object.
 Only the latest body per URL is kept. A zip's ``gtfs/<sha256>.facts.json``
-(``feed_facts``) is kept while the zip is, and deleted with it. The layout is
+and ``gtfs/<sha256>.fingerprint.parquet`` (``feed_facts``) are kept while the
+zip is, and deleted with it. The layout is
 ``gtfs_zone_feed_fetch.store``.
 
 The response is also that URL's check: ``endpoint_checks`` does not request a
@@ -48,6 +49,7 @@ from gtfs_zone_feed_fetch.store import (
     ZIP_CONTENT_TYPE,
     Stored,
     facts_key,
+    fingerprint_key,
     index_body,
     object_key,
 )
@@ -377,9 +379,10 @@ def write_index(
     )
     referenced = {entry.key for entry in entries.values() if entry.key}
     referenced |= {
-        facts_key(entry.sha256)
+        derived(entry.sha256)
         for entry in entries.values()
         if entry.key and entry.kind == "zip"
+        for derived in (facts_key, fingerprint_key)
     }
     orphans = sorted(have - referenced)
     if orphans:

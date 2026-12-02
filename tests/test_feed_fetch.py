@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 import respx
-from gtfs_zone_feed_fetch.store import INDEX_KEY, PREFIX, facts_key
+from gtfs_zone_feed_fetch.store import INDEX_KEY, PREFIX, facts_key, fingerprint_key
 
 from gtfs_zone_feed_catalog.assets.endpoint_checks import (
     EndpointChecksConfig,
@@ -118,14 +118,15 @@ def test_a_changed_schedule_replaces_the_object_and_deletes_the_orphan(store):
 
 
 @respx.mock
-def test_facts_are_kept_with_their_zip_and_deleted_with_it(store):
+def test_facts_and_fingerprints_are_kept_with_their_zip_and_deleted_with_it(store):
     route = respx.get(A)
     route.respond(200, content=ZIP)
     fetch(store, [static("a", A)])
     store.put(facts_key(sha(ZIP)), b"{}")
+    store.put(fingerprint_key(sha(ZIP)), b"PAR1")
 
     fetch(store, [static("a", A)])
-    assert facts_key(sha(ZIP)) in objects(store)
+    assert {facts_key(sha(ZIP)), fingerprint_key(sha(ZIP))} <= objects(store)
 
     route.respond(200, content=ZIP2)
     fetch(store, [static("a", A)])

@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     # Facts of each stored zip (feed_facts): this many worker processes, each
     # holding one zip in fetch_workdir and capped at facts_worker_memory bytes
     # of address space. The largest feeds (SKI+, DELFI) peak under 1 GB.
-    facts_workers: int = 2
+    facts_workers: int = 4
     facts_worker_memory: int = 3_000_000_000
 
     # duckdb's memory_limit for the localities build (duckdb syntax). The pod
