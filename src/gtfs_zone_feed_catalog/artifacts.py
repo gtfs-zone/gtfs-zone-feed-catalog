@@ -625,11 +625,13 @@ def source_stats_document(
     generated_at: datetime,
     contents: Mapping[str, FeedContent] | None = None,
     fetched: Mapping[str, Stored] | None = None,
+    statuses: dict[str, SourceStatus] | None = None,
 ) -> bytes:
     """Per catalog counts, how the catalogs overlap, and how many feeds join
     more than one entry. `fetched` is the schedule bucket's index."""
     contents = contents or {}
     fetched = fetched or {}
+    statuses = statuses or {}
     shared = overlap(sources, feeds, dict(contents))
     pairs = sorted(set(shared.feeds) | set(shared.urls) | set(shared.bodies))
     return dumps(
@@ -662,9 +664,65 @@ def source_stats_document(
                 }
                 for a, b in pairs
             ],
+            "listings": _listings(
+                sources, feeds, dict(contents), statuses, generated_at.date()
+            ),
             "duplication": _duplication(sources, feeds, contents),
         }
     )
+
+
+# A feed's level in source-stats.json `listings`: the first that applies.
+LEVELS = ("realtime", "neverUp", "notRead", "readFailed", "ended", "current")
+
+
+def feed_level(
+    feed: Feed,
+    statuses: dict[str, SourceStatus],
+    contents: dict[str, FeedContent],
+    today: date,
+) -> str:
+    """How far a feed gets: realtime only, a schedule never seen up, up but
+    without a content report, a schedule that does not read, service ended
+    before `today`, or current."""
+    if "scheduled" not in feed.urls:
+        return "realtime"
+    content = feed_content(feed, contents)
+    if content is None:
+        return "neverUp" if feed_never_up(feed, statuses) else "notRead"
+    if content.outcome != "ok":
+        return "readFailed"
+    end = ((content.facts.get("service") or {}).get("end")) or ""
+    return "ended" if end and end < today.isoformat() else "current"
+
+
+def _listings(
+    sources: list[Source],
+    feeds: list[Feed],
+    contents: dict[str, FeedContent],
+    statuses: dict[str, SourceStatus],
+    today: date,
+) -> list[dict[str, Any]]:
+    """Every feed, realtime-only ones too, by the sorted catalogs among its
+    members, with how many reach each level (zero levels left out)."""
+    catalog_of = {row.source_id: row.catalog for row in sources}
+    levels: dict[tuple[str, ...], Counter[str]] = {}
+    for feed in feeds:
+        combo = tuple(sorted({catalog_of[m] for m in feed.members if m in catalog_of}))
+        if combo:
+            levels.setdefault(combo, Counter())[
+                feed_level(feed, statuses, contents, today)
+            ] += 1
+    return [
+        {
+            "catalogs": list(combo),
+            "feeds": counts.total(),
+            "levels": {level: counts[level] for level in LEVELS if counts[level]},
+        }
+        for combo, counts in sorted(
+            levels.items(), key=lambda kv: (-kv[1].total(), kv[0])
+        )
+    ]
 
 
 def snapshot_payload(statuses: dict[str, SourceStatus]) -> bytes:

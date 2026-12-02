@@ -70,7 +70,7 @@ def publish(
             sources, statuses, feeds, generated_at, contents
         ),
         "source-stats.json": artifacts.source_stats_document(
-            sources, feeds, generated_at, contents, fetched
+            sources, feeds, generated_at, contents, fetched, statuses
         ),
     }
     for key, body in documents.items():

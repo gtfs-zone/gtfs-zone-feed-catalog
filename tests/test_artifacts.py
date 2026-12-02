@@ -649,3 +649,49 @@ def test_source_stats_counts_catalogs_overlap_and_join_evidence():
         "entriesPerFeed": {"1": 1, "2": 2},
     }
     assert "closeDuplicates" not in doc
+
+
+def test_source_stats_listings_count_every_feed_by_level():
+    def content(url: str, outcome: str = "ok", end: str = "") -> FeedContent:
+        facts = {"service": {"end": end}} if end else {}
+        return FeedContent(
+            url=url, outcome=outcome, checked=NOW.date(), since=NOW.date(), facts=facts
+        )
+
+    def down(url: str) -> CheckResult:
+        return CheckResult(url=url, ok=False, checked_at=NOW, status_code=404)
+
+    rows = [
+        stats_row("md:mdb-1:rt", kind="rt", urls={"vehicles": "https://a.org/vp"}),
+        stats_row("md:mdb-2:static", urls={"scheduled": "https://b.org/g.zip"}),
+        stats_row("md:mdb-3:static", urls={"scheduled": "https://c.org/g.zip"}),
+        stats_row("tl:f-d:static", urls={"scheduled": "https://d.org/g.zip"}),
+        stats_row("md:mdb-4:static", urls={"scheduled": "https://e.org/g.zip"}),
+        stats_row("ntd:1:static", urls={"scheduled": "https://e.org/g.zip"}),
+        stats_row("md:mdb-5:static", urls={"scheduled": "https://f.org/g.zip"}),
+    ]
+    contents = {
+        "https://d.org/g.zip": content("https://d.org/g.zip", "not_zip"),
+        "https://e.org/g.zip": content("https://e.org/g.zip", end="2026-09-21"),
+        "https://f.org/g.zip": content("https://f.org/g.zip", end="2026-09-22"),
+    }
+    results = {"https://b.org/g.zip": down("https://b.org/g.zip")}
+    statuses = {
+        "md:mdb-2:static": SourceStatus("md:mdb-2:static", "down", never_up=True)
+    }
+    feeds = build_feeds(rows, results, None, contents)
+    doc = json.loads(
+        artifacts.source_stats_document(rows, feeds, NOW, contents, {}, statuses)
+    )
+
+    assert doc["listings"] == [
+        {
+            "catalogs": ["mobilitydatabase"],
+            "feeds": 4,
+            "levels": {"realtime": 1, "neverUp": 1, "notRead": 1, "current": 1},
+        },
+        {"catalogs": ["mobilitydatabase", "ntd"], "feeds": 1, "levels": {"ended": 1}},
+        {"catalogs": ["transitland"], "feeds": 1, "levels": {"readFailed": 1}},
+    ]
+    # The schedule-only combinations stay as they were.
+    assert sum(c["feeds"] for c in doc["combinations"]) == 5
