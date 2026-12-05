@@ -7,6 +7,7 @@ import tarfile
 import respx
 
 from gtfs_zone_feed_catalog.artifacts import catalog_url, source_row
+from gtfs_zone_feed_catalog.assets import transitland_atlas
 from gtfs_zone_feed_catalog.assets.endpoint_checks import check_targets, result_key
 from gtfs_zone_feed_catalog.assets.feeds import build_feeds
 from gtfs_zone_feed_catalog.assets.sources import drop_dangling, merge
@@ -315,3 +316,31 @@ def test_a_url_that_is_not_http_is_kept_and_not_checked():
         ("scheduled",),
         ("scheduled",),
     ]
+
+
+def test_a_reference_to_a_schedule_with_only_historic_urls_joins_it():
+    docs = [
+        (
+            "piemonte.dmfr.json",
+            {
+                "feeds": [
+                    {"id": "f-old", "urls": {"static_historic": ["https://a.it/"]}}
+                ]
+            },
+        )
+    ]
+    regions = {
+        "it": [
+            {
+                "name": "Old",
+                "type": "transitland-atlas",
+                "transitland-atlas-id": "f-old",
+            }
+        ]
+    }
+    rows = drop_dangling(
+        [*transitland_atlas.build_sources(docs), *build_sources(regions)]
+    )
+    (feed,) = build_feeds(rows, {})
+    assert feed.members == ("tl:f-old:static", "transitous:it/Old:static")
+    assert (feed.urls, feed.state) == ({}, "unknown")

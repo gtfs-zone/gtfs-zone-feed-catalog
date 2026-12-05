@@ -73,12 +73,14 @@ def merge(*groups: list[Source]) -> list[Source]:
 def drop_dangling(rows: list[Source]) -> list[Source]:
     """`rows` without the URL-less rows whose every reference names a row that
     is not listed (a GBFS feed, or a catalog skipped this run): such a row
-    describes nothing that can be checked or joined."""
+    describes nothing that can be checked or joined. A URL-less row with no
+    references stays."""
     ids = {row.source_id for row in rows}
     kept = [
         row
         for row in rows
         if row.urls
+        or not row.feed_references
         or any(
             target in ids
             for ref in row.feed_references

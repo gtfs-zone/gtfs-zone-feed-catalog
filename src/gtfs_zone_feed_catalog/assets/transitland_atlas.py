@@ -208,11 +208,12 @@ def build_sources(
                 license_url=license_url,
                 supersedes_ids=tuple(feed.get("supersedes_ids") or ()),
                 authentication_type=auth_type(feed),
+                # A schedule listed only by `static_historic` URLs is a row
+                # with no URL: listed, never checked or fetched.
+                keep_static=spec == "gtfs" and bool(urls.get("static_historic")),
             )
             if not made:
-                # A schedule listed only by `static_historic` URLs has no
-                # current one to check.
-                tally.exclude("noCurrentUrl" if spec == "gtfs" and urls else "noUrl")
+                tally.exclude("noUrl")
                 continue
             # The corpus repeats a feed id across files often enough to matter.
             new = [row for row in made if row.source_id not in seen]

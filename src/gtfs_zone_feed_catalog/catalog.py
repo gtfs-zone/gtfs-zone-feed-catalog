@@ -152,6 +152,7 @@ def make_rows(
     trip_updates: str = "",
     alerts: str = "",
     realtime: str = "",
+    keep_static: bool = False,
     **common: object,
 ) -> list[Source]:
     """Split one catalog feed into its static and rt rows.
@@ -160,7 +161,8 @@ def make_rows(
     ``transitous``). A
     static row's id ends ``:static`` and an rt row's ``:rt`` only where one feed
     can produce both; the Mobility Database gives realtime its own mdb id, so
-    it passes the kind suffix it wants in ``feed_id``.
+    it passes the kind suffix it wants in ``feed_id``. With ``keep_static`` the
+    static row is made even without a URL.
     """
     # Catalogs carry stray whitespace around URLs, which httpx reads as a
     # relative path, and some URLs without a scheme.
@@ -177,12 +179,12 @@ def make_rows(
         **common,
     }
     rows: list[Source] = []
-    if scheduled:
+    if scheduled or keep_static:
         rows.append(
             Source(
                 source_id=f"{id_prefix}:{feed_id}:static",
                 kind="static",
-                urls={"scheduled": scheduled},
+                urls={"scheduled": scheduled} if scheduled else {},
                 **base,  # type: ignore[arg-type]
             )
         )

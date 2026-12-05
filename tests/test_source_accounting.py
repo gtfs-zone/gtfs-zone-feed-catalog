@@ -44,10 +44,11 @@ def test_transitland_accounts_for_every_feed():
     ]
     tally = Tally()
     rows = transitland_atlas.build_sources(docs, tally)
-    assert len(rows) == 3
-    assert (tally.read, tally.kept) == (7, 2)
+    assert len(rows) == 4
+    assert (tally.read, tally.kept) == (7, 3)
+    old = next(row for row in rows if row.feed_id == "f-old")
+    assert (old.source_id, old.urls) == ("tl:f-old:static", {})
     assert tally.excluded == {
-        "noCurrentUrl": 1,
         "noUrl": 1,
         "spec:gbfs": 1,
         "noId": 1,
