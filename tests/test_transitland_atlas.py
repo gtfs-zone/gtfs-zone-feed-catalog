@@ -287,3 +287,38 @@ def test_a_feed_behind_a_key_carries_its_authentication_type():
         "f-header": 2,
         "f-query": 1,
     }
+
+
+def test_a_feed_carries_its_describing_fields_and_its_operators():
+    feed = {
+        "id": "f-9q9-caltrain",
+        "name": "Caltrain GTFS",
+        "urls": {
+            "static_current": "https://example.org/caltrain.zip",
+            "static_historic": ["https://example.org/old.zip"],
+        },
+        "license": {"spdx_identifier": "CC-BY-4.0", "use_without_attribution": "no"},
+        "authorization": {
+            "type": "query_param",
+            "param_name": "token",
+            "info_url": "https://example.org/key",
+        },
+        "tags": {"us_ntd_id": "90134", "notes": ""},
+    }
+    operator = {**OPERATOR_DOC[1]["operators"][0], "website": "https://caltrain.com"}
+    (row,) = build_sources(
+        [("api.example.org", {"feeds": [feed]}), ("ops", {"operators": [operator]})]
+    )
+    assert row.fields == {
+        "name": "Caltrain GTFS",
+        "license": feed["license"],
+        "tags": feed["tags"],
+        "authorization": feed["authorization"],
+        "urls": {"static_historic": ["https://example.org/old.zip"]},
+        "operator": {
+            "onestop_id": "o-9q9-caltrain",
+            "name": "Peninsula Corridor Joint Powers Board",
+            "short_name": "Caltrain",
+            "website": "https://caltrain.com",
+        },
+    }

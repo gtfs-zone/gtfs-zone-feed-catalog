@@ -46,7 +46,7 @@ import httpx
 import pycountry
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Listing, Place, Source, Tally
+from gtfs_zone_feed_catalog.catalog import Listing, Place, Source, Tally, given
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.urls import link_key, with_scheme
 
@@ -65,6 +65,17 @@ REFERENCES = {
 # MDB's authentication_type for a key sent in a header, which is how every
 # keyed Transitous source sends its key.
 AUTH_HEADER = 2
+
+# Source fields that describe the feed, carried as given. Never `headers`,
+# `http-options` or `api-key`, which hold keys, nor the processing settings.
+FIELDS = (
+    "name",
+    "license",
+    "x-data-gov-fr-dataset-id",
+    "x-data-gov-fr-res-id",
+    "x-data-gov-fr-res-title",
+    "x-mvo-id",
+)
 
 
 def region_files(body: bytes) -> dict[str, list[dict[str, Any]]]:
@@ -136,6 +147,7 @@ def _row(region: str, source: dict[str, Any], kind: str, source_id: str) -> Sour
             if source.get("skip")
             else ""
         ),
+        "fields": given(source, FIELDS),
     }
     if reference := REFERENCES.get(source.get("type") or ""):
         key, prefix = reference

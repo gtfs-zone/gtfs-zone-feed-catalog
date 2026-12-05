@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Any, Literal
 
 from gtfs_zone_feed_catalog.urls import with_scheme
 
@@ -93,6 +93,9 @@ class Source:
     # Mobility Database: the mdb ids that replace this one (`redirects[].
     # target_id`). The row itself stays listed.
     redirects: tuple[str, ...] = ()
+    # The fields the catalog gives that describe the entry, under the
+    # catalog's own names and as given (see each catalog's FIELDS).
+    fields: dict[str, Any] = field(default_factory=dict)
 
     @property
     def roles(self) -> tuple[str, ...]:
@@ -103,6 +106,11 @@ class Source:
 
     def with_links(self, links: tuple[str, ...]) -> Source:
         return replace(self, same_endpoint_as=links)
+
+
+def given(entry: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    """The `keys` of `entry` that hold a value, as given."""
+    return {key: entry[key] for key in keys if entry.get(key) not in (None, "", [], {})}
 
 
 @dataclass(slots=True)

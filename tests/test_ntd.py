@@ -134,3 +134,29 @@ def test_the_app_token_is_sent_only_when_set(monkeypatch):
     monkeypatch.setattr(settings, "ntd_app_token", "tok")
     ntd()
     assert route.calls.last.request.headers["X-App-Token"] == "tok"
+
+
+def test_a_row_carries_the_agency_fields_and_every_mode_it_folds():
+    rows = build_sources(
+        [
+            record(
+                "00001",
+                "King County",
+                "Seattle",
+                "WA",
+                KING,
+                mode="MB",
+                tos="DO",
+                uza_name="Seattle--Tacoma, WA",
+                new_date_validated="2026-01-01",
+            ),
+            record("00001", "King County", "Seattle", "WA", KING, mode="LR", tos="DO"),
+        ]
+    )
+    (row,) = rows
+    assert row.fields == {
+        "agency_name": "King County",
+        "uza_name": "Seattle--Tacoma, WA",
+        "mode": ["MB", "LR"],
+        "tos": ["DO"],
+    }

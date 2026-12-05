@@ -28,7 +28,14 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Listing, Place, Source, Tally, make_rows
+from gtfs_zone_feed_catalog.catalog import (
+    Listing,
+    Place,
+    Source,
+    Tally,
+    given,
+    make_rows,
+)
 from gtfs_zone_feed_catalog.settings import settings
 
 if TYPE_CHECKING:
@@ -41,6 +48,29 @@ PAGE_SIZES = {"gtfs_feeds": 2500, "gtfs_rt_feeds": 1000}
 
 # GTFS-RT entity type -> the URL role it satisfies.
 ENTITY_ROLES = {"vp": "vehicles", "tu": "trip_updates", "sa": "alerts"}
+
+# API fields that describe a feed, carried as given. Never the contact email,
+# `latest_dataset` or `reliability_seal`, which change with every dataset, nor
+# `locations`, which is derived from the dataset's stops.
+FEED_FIELDS = (
+    "provider",
+    "feed_name",
+    "official",
+    "seasonal",
+    "note",
+    "external_ids",
+    "related_links",
+    "redirects",
+)
+SOURCE_INFO_FIELDS = (
+    "license_id",
+    "license_is_spdx",
+    "license_tags",
+    "license_notes",
+    "authentication_info_url",
+    "api_key_parameter_name",
+    "is_producer_url_unstable",
+)
 
 
 class MobilityDatabaseError(RuntimeError):
@@ -163,6 +193,14 @@ def _name(feed: dict) -> str:
     return provider or feed_name or feed.get("id", "")
 
 
+def feed_fields(feed: dict) -> dict[str, Any]:
+    """The API fields of `feed` that describe it."""
+    fields = given(feed, FEED_FIELDS)
+    if source_info := given(feed.get("source_info") or {}, SOURCE_INFO_FIELDS):
+        fields["source_info"] = source_info
+    return fields
+
+
 def _common(feed: dict) -> dict[str, Any]:
     source_info = feed.get("source_info") or {}
     return {
@@ -177,6 +215,7 @@ def _common(feed: dict) -> dict[str, Any]:
             for redirect in feed.get("redirects") or ()
             if (target := redirect.get("target_id"))
         ),
+        "fields": feed_fields(feed),
     }
 
 

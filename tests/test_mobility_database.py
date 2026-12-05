@@ -205,3 +205,31 @@ def test_authentication_type_is_carried_so_the_checker_can_skip_it():
         },
     )
     assert build_static_sources([feed])[0].authentication_type == 2
+
+
+def test_describing_fields_are_carried_and_contacts_and_datasets_are_not():
+    feed = gtfs_feed(
+        "mdb-1",
+        feed_name="Bus",
+        official=True,
+        note="Weekdays only",
+        feed_contact_email="gtfs@example.org",
+        external_ids=[{"external_id": "f-9q5-metro", "source": "tld"}],
+        latest_dataset={"hosted_url": "https://files.mobilitydatabase.org/x.zip"},
+        reliability_seal={"has_seal": True},
+        source_info={
+            "producer_url": "https://example.org/mdb-1.zip",
+            "license_id": "CC-BY-4.0",
+            "api_key_parameter_name": "",
+        },
+    )
+    (row,) = build_static_sources([feed])
+    assert set(row.fields) == {
+        "provider",
+        "feed_name",
+        "official",
+        "note",
+        "external_ids",
+        "source_info",
+    }
+    assert row.fields["source_info"] == {"license_id": "CC-BY-4.0"}
