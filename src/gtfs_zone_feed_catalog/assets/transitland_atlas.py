@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import httpx
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Listing, Source, Tally, make_rows
+from gtfs_zone_feed_catalog.catalog import Listing, Source, Tally, given, make_rows
 from gtfs_zone_feed_catalog.settings import settings
 
 if TYPE_CHECKING:
@@ -44,6 +44,13 @@ USABLE_SPECS = {"gtfs", "gtfs-rt"}
 HEADER_AUTH = "header"
 
 CONCURRENCY = 8
+
+# DMFR fields that describe a feed, its URLs and its operator, carried as
+# given. `authorization` holds no key, only how one is sent.
+FEED_FIELDS = ("name", "description", "languages", "license", "tags")
+AUTHORIZATION_FIELDS = ("type", "param_name", "info_url")
+URL_FIELDS = ("static_historic", "static_planned")
+OPERATOR_FIELDS = ("onestop_id", "name", "short_name", "website", "tags")
 
 # A onestop id's second dash-segment is a geohash when there is one.
 GEOHASH_SEGMENT = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,6}$")
@@ -166,6 +173,18 @@ def auth_type(feed: dict) -> int:
     return 2 if kind == HEADER_AUTH else 1 if kind else 0
 
 
+def feed_fields(feed: dict, op: dict) -> dict:
+    """The DMFR fields of `feed` and its operator `op` that describe it."""
+    fields = given(feed, FEED_FIELDS)
+    if authorization := given(feed.get("authorization") or {}, AUTHORIZATION_FIELDS):
+        fields["authorization"] = authorization
+    if urls := given(feed.get("urls") or {}, URL_FIELDS):
+        fields["urls"] = urls
+    if operator := given(op, OPERATOR_FIELDS):
+        fields["operator"] = operator
+    return fields
+
+
 def build_sources(
     docs: Iterable[tuple[str, dict]], tally: Tally | None = None
 ) -> list[Source]:
@@ -208,6 +227,7 @@ def build_sources(
                 license_url=license_url,
                 supersedes_ids=tuple(feed.get("supersedes_ids") or ()),
                 authentication_type=auth_type(feed),
+                fields=feed_fields(feed, op),
                 # A schedule listed only by `static_historic` URLs is a row
                 # with no URL: listed, never checked or fetched.
                 keep_static=spec == "gtfs" and bool(urls.get("static_historic")),

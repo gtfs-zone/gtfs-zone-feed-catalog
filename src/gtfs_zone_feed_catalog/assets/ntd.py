@@ -25,13 +25,37 @@ from typing import Any
 import httpx
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Listing, Place, Source, Tally, make_rows
+from gtfs_zone_feed_catalog.catalog import (
+    Listing,
+    Place,
+    Source,
+    Tally,
+    given,
+    make_rows,
+)
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.urls import normalize_url
 
 log = logging.getLogger(__name__)
 
 ORIGIN = "FTA National Transit Database"
+
+# Record fields that describe the agency and its service, carried as given.
+# Not the validation dates or flags, which change with each NTD cycle.
+AGENCY_FIELDS = (
+    "agency_name",
+    "agency_id",
+    "reporter_type",
+    "organization_type",
+    "uza_name",
+    "uace_code",
+    "primary_uza_population",
+    "agency_voms",
+    "weblink_justification",
+)
+# Fields that differ between the records one row folds: a list of the
+# distinct values, in record order.
+MODE_FIELDS = ("mode", "mode_name", "tos")
 
 # USPS codes the dataset uses, to the full names the Mobility Database uses as
 # its subdivision_name.
@@ -120,6 +144,14 @@ def place_of(record: dict[str, Any]) -> Place:
     )
 
 
+def add_modes(fields: dict[str, Any], record: dict[str, Any]) -> None:
+    """Add `record`'s mode fields to the lists in `fields`."""
+    for key, value in given(record, MODE_FIELDS).items():
+        values = fields.setdefault(key, [])
+        if value not in values:
+            values.append(value)
+
+
 def build_sources(
     records: list[dict[str, Any]], tally: Tally | None = None
 ) -> list[Source]:
@@ -142,9 +174,12 @@ def build_sources(
         if feed_id in rows:
             # One record per reporting mode: the same agency and weblink again.
             tally.exclude("repeated")
+            add_modes(rows[feed_id].fields, record)
             continue
         tally.kept += 1
         name = agency_name(record.get("agency_name") or "") or ntd_id
+        fields = given(record, AGENCY_FIELDS)
+        add_modes(fields, record)
         for row in make_rows(
             catalog="ntd",
             id_prefix="ntd",
@@ -154,6 +189,7 @@ def build_sources(
             origin=ORIGIN,
             scheduled=url,
             place=place_of(record),
+            fields=fields,
         ):
             rows[feed_id] = row
     if tally.excluded:

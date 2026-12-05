@@ -198,6 +198,8 @@ def source_row(source: Source, status: SourceStatus | None) -> dict[str, Any]:
         row["supersedes_ids"] = list(source.supersedes_ids)
     if source.redirects:
         row["redirects"] = list(source.redirects)
+    if source.fields:
+        row["fields"] = source.fields
     if status is not None:
         row["state"] = status.state
     return row

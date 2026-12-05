@@ -77,6 +77,12 @@ def test_a_source_row_carries_its_successor_and_predecessor_ids_when_set():
     assert "redirects" not in artifacts.source_row(ROW, None)
 
 
+def test_a_source_row_carries_its_catalog_fields_when_set():
+    row = artifacts.source_row(replace(ROW, fields={"note": "Weekdays"}), None)
+    assert row["fields"] == {"note": "Weekdays"}
+    assert "fields" not in artifacts.source_row(ROW, None)
+
+
 def test_the_summary_publishes_the_unplaced_count():
     summary = json.loads(
         artifacts.summary_document([ROW], {"tl:f-a:static": UP}, [], NOW)

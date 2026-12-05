@@ -344,3 +344,24 @@ def test_a_reference_to_a_schedule_with_only_historic_urls_joins_it():
     (feed,) = build_feeds(rows, {})
     assert feed.members == ("tl:f-old:static", "transitous:it/Old:static")
     assert (feed.urls, feed.state) == ({}, "unknown")
+
+
+def test_a_source_carries_its_describing_fields_and_never_its_keys():
+    source = {
+        "name": "Lyon",
+        "type": "http",
+        "url": "https://example.fr/gtfs.zip",
+        "license": {"spdx-identifier": "ODbL-1.0", "publisher": "SYTRAL"},
+        "x-data-gov-fr-dataset-id": "abc",
+        "headers": {"Authorization": "secret"},
+        "http-options": {"headers": {"ApiKey": "secret"}},
+        "api-key": "secret",
+        "fix": True,
+    }
+    (row,) = build_sources({"fr": [source]})
+    assert row.fields == {
+        "name": "Lyon",
+        "license": source["license"],
+        "x-data-gov-fr-dataset-id": "abc",
+    }
+    assert "secret" not in json.dumps(source_row(row, None))
