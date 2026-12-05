@@ -71,8 +71,9 @@ class Source:
     place: Place = field(default_factory=Place)
     # MDB feed lifecycle: active / deprecated / inactive / development / future.
     status: str = ""
-    # MDB source_info.authentication_type: 0 or absent is open, 1 and 2 need a
-    # key we do not hold, so those endpoints are never checked.
+    # MDB source_info.authentication_type, or a DMFR `authorization.type`
+    # mapped onto it: 0 is open, 1 and 2 need a key we do not hold, so those
+    # endpoints are never checked.
     authentication_type: int = 0
     license_url: str = ""
     # Source ids in *other* catalogs whose normalized download URL matches this

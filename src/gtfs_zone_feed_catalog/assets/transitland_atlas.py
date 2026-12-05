@@ -39,6 +39,9 @@ log = logging.getLogger(__name__)
 
 # GBFS is bikeshare discovery, not something a GTFS consumer can load.
 USABLE_SPECS = {"gtfs", "gtfs-rt"}
+# DMFR `authorization.type` as the Mobility Database's authentication_type: 2
+# for a key in a header, 1 for any other kind of key.
+HEADER_AUTH = "header"
 
 CONCURRENCY = 8
 
@@ -158,6 +161,11 @@ def build_static_references(docs: Iterable[tuple[str, dict]]) -> dict[str, str]:
     return {rt: next(iter(s)) for rt, s in targets.items() if len(s) == 1}
 
 
+def auth_type(feed: dict) -> int:
+    kind = (feed.get("authorization") or {}).get("type") or ""
+    return 2 if kind == HEADER_AUTH else 1 if kind else 0
+
+
 def build_sources(
     docs: Iterable[tuple[str, dict]], tally: Tally | None = None
 ) -> list[Source]:
@@ -199,6 +207,7 @@ def build_sources(
                 alerts=urls.get("realtime_alerts", ""),
                 license_url=license_url,
                 supersedes_ids=tuple(feed.get("supersedes_ids") or ()),
+                authentication_type=auth_type(feed),
             )
             if not made:
                 # A schedule listed only by `static_historic` URLs has no

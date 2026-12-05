@@ -264,3 +264,26 @@ def test_humanize_drops_the_geohash_only_when_a_name_remains():
 def test_origin_from_filename():
     assert origin_from_filename("feeds/511.org.dmfr.json") == "511.org"
     assert origin_from_filename("plain.json") == "plain"
+
+
+def test_a_feed_behind_a_key_carries_its_authentication_type():
+    feeds = [
+        {"id": "f-open", "urls": {"static_current": "https://a.org/g.zip"}},
+        {
+            "id": "f-header",
+            "urls": {"static_current": "https://b.org/g.zip"},
+            "authorization": {"type": "header", "param_name": "apikey"},
+        },
+        {
+            "id": "f-query",
+            "spec": "gtfs-rt",
+            "urls": {"realtime_alerts": "https://c.org/alerts"},
+            "authorization": {"type": "query_param", "param_name": "key"},
+        },
+    ]
+    rows = build_sources([("a.dmfr.json", {"feeds": feeds})])
+    assert {row.feed_id: row.authentication_type for row in rows} == {
+        "f-open": 0,
+        "f-header": 2,
+        "f-query": 1,
+    }

@@ -7,7 +7,7 @@ order:
 
 | Asset | What it does |
 |---|---|
-| `transitland_atlas` | Parse the DMFR corpus: a sibling checkout in dev, the GitHub tree API in the cluster |
+| `transitland_atlas` | Parse the DMFR corpus: a sibling checkout in dev, the GitHub tree API in the cluster; a feed's `authorization.type` sets its rows' `authentication_type` (2 for `header`, 1 for any other), so keyed URLs are never checked |
 | `mobility_database` | Exchange the refresh token at `POST /v1/tokens/access`, then page `/v1/gtfs_feeds` and `/v1/gtfs_rt_feeds` |
 | `ntd` | FTA's NTD GTFS weblinks, one GET of the SODA3 view (`NTD_WEBLINKS_URL`); one static row per NTD id and normalized weblink; a weblink that is not http(s) is kept as given |
 | `transitous` | Transitous' region files (`feeds/*.json`), read in memory from one GET of the repository tarball (`TRANSITOUS_URL`); one row per GTFS or GTFS-RT source, id `transitous:<region>/<name>:<kind>`, place from the region code; GBFS, SIRI and NeTEx skipped, a non-http(s) URL kept as given. A `mobility-database` / `transitland-atlas` source has no URL and references that catalog's feed; a `skip: true` source is kept with its `skip_reason` and neither checked nor fetched |
