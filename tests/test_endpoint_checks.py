@@ -148,7 +148,7 @@ def test_path_only_urls_are_skipped_as_relative():
         urls={"vehicles": "/amtrak/vehicle_positions.pb"},
     )
     _targets, skipped = check_targets([row])
-    assert skipped["/amtrak/vehicle_positions.pb"].error_class == "relative"
+    assert skipped["/amtrak/vehicle_positions.pb"].error_class == "unsupported_url"
     assert skipped["/amtrak/vehicle_positions.pb"].skipped
 
 

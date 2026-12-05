@@ -3,8 +3,9 @@
 Two jobs in one asset, because they are the same fold. First, a source's many
 endpoints become one answer: an rt row naming vehicle, trip-update and alert
 URLs is up only when all three answer, since a consumer that picks it expects
-all three to load. A source with nothing checkable (path-only URLs, or an API
-key we do not hold) is ``unknown``, which is deliberately not ``down``.
+all three to load. A source with nothing checkable (URLs that are not
+http(s), or an API key we do not hold) is ``unknown``, which is deliberately
+not ``down``.
 
 Second, each URL's check is written to Postgres, and a state change becomes a
 row - but only the *change*. So does a change of a schedule's sha256, when

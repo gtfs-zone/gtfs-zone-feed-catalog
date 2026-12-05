@@ -99,7 +99,7 @@ def test_a_dba_name_is_used_in_place_of_the_legal_one():
 @respx.mock
 def test_the_asset_reads_every_record_with_one_bare_get():
     route = respx.get(URL).respond(json=RECORDS)
-    rows = ntd()
+    rows = ntd().rows
     assert route.call_count == 1
     assert route.calls.last.request.url.query == b""
     assert len(rows) == 4
@@ -108,20 +108,20 @@ def test_the_asset_reads_every_record_with_one_bare_get():
 @respx.mock
 def test_a_failing_endpoint_yields_no_rows():
     respx.get(URL).respond(500)
-    assert ntd() == []
+    assert ntd().rows == []
 
 
 @respx.mock
 def test_a_non_array_body_yields_no_rows():
     respx.get(URL).respond(json={"error": "nope"})
-    assert ntd() == []
+    assert ntd().rows == []
 
 
 def test_a_blank_url_skips_the_catalog(monkeypatch):
     monkeypatch.setattr(settings, "ntd_weblinks_url", "")
     with respx.mock(assert_all_called=False) as mock:
         route = mock.get(URL)
-        assert ntd() == []
+        assert ntd().rows == []
         assert not route.called
 
 
@@ -134,3 +134,29 @@ def test_the_app_token_is_sent_only_when_set(monkeypatch):
     monkeypatch.setattr(settings, "ntd_app_token", "tok")
     ntd()
     assert route.calls.last.request.headers["X-App-Token"] == "tok"
+
+
+def test_a_row_carries_the_agency_fields_and_every_mode_it_folds():
+    rows = build_sources(
+        [
+            record(
+                "00001",
+                "King County",
+                "Seattle",
+                "WA",
+                KING,
+                mode="MB",
+                tos="DO",
+                uza_name="Seattle--Tacoma, WA",
+                new_date_validated="2026-01-01",
+            ),
+            record("00001", "King County", "Seattle", "WA", KING, mode="LR", tos="DO"),
+        ]
+    )
+    (row,) = rows
+    assert row.fields == {
+        "agency_name": "King County",
+        "uza_name": "Seattle--Tacoma, WA",
+        "mode": ["MB", "LR"],
+        "tos": ["DO"],
+    }

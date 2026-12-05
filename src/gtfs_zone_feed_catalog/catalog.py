@@ -10,8 +10,9 @@ rewrite.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from typing import Any, Literal
 
 from gtfs_zone_feed_catalog.urls import with_scheme
 
@@ -70,8 +71,9 @@ class Source:
     place: Place = field(default_factory=Place)
     # MDB feed lifecycle: active / deprecated / inactive / development / future.
     status: str = ""
-    # MDB source_info.authentication_type: 0 or absent is open, 1 and 2 need a
-    # key we do not hold, so those endpoints are never checked.
+    # MDB source_info.authentication_type, or a DMFR `authorization.type`
+    # mapped onto it: 0 is open, 1 and 2 need a key we do not hold, so those
+    # endpoints are never checked.
     authentication_type: int = 0
     license_url: str = ""
     # Source ids in *other* catalogs whose normalized download URL matches this
@@ -91,6 +93,9 @@ class Source:
     # Mobility Database: the mdb ids that replace this one (`redirects[].
     # target_id`). The row itself stays listed.
     redirects: tuple[str, ...] = ()
+    # The fields the catalog gives that describe the entry, under the
+    # catalog's own names and as given (see each catalog's FIELDS).
+    fields: dict[str, Any] = field(default_factory=dict)
 
     @property
     def roles(self) -> tuple[str, ...]:
@@ -101,6 +106,32 @@ class Source:
 
     def with_links(self, links: tuple[str, ...]) -> Source:
         return replace(self, same_endpoint_as=links)
+
+
+def given(entry: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    """The `keys` of `entry` that hold a value, as given."""
+    return {key: entry[key] for key in keys if entry.get(key) not in (None, "", [], {})}
+
+
+@dataclass(slots=True)
+class Tally:
+    """What a catalog builder read: every entry, the entries that made a row,
+    and why each other entry made none."""
+
+    read: int = 0
+    kept: int = 0
+    excluded: Counter[str] = field(default_factory=Counter)
+
+    def exclude(self, reason: str) -> None:
+        self.excluded[reason] += 1
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """One catalog's rows, and the tally of the entries they came from."""
+
+    rows: list[Source] = field(default_factory=list)
+    tally: Tally = field(default_factory=Tally)
 
 
 # Source id prefix of the static rows each catalog's feed_references name.
@@ -129,6 +160,7 @@ def make_rows(
     trip_updates: str = "",
     alerts: str = "",
     realtime: str = "",
+    keep_static: bool = False,
     **common: object,
 ) -> list[Source]:
     """Split one catalog feed into its static and rt rows.
@@ -137,7 +169,8 @@ def make_rows(
     ``transitous``). A
     static row's id ends ``:static`` and an rt row's ``:rt`` only where one feed
     can produce both; the Mobility Database gives realtime its own mdb id, so
-    it passes the kind suffix it wants in ``feed_id``.
+    it passes the kind suffix it wants in ``feed_id``. With ``keep_static`` the
+    static row is made even without a URL.
     """
     # Catalogs carry stray whitespace around URLs, which httpx reads as a
     # relative path, and some URLs without a scheme.
@@ -154,12 +187,12 @@ def make_rows(
         **common,
     }
     rows: list[Source] = []
-    if scheduled:
+    if scheduled or keep_static:
         rows.append(
             Source(
                 source_id=f"{id_prefix}:{feed_id}:static",
                 kind="static",
-                urls={"scheduled": scheduled},
+                urls={"scheduled": scheduled} if scheduled else {},
                 **base,  # type: ignore[arg-type]
             )
         )

@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from gtfs_zone_feed_catalog.assets.check_history import SourceStatus
     from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
     from gtfs_zone_feed_catalog.assets.feeds import Feed
+    from gtfs_zone_feed_catalog.assets.source_accounting import Accounting
 
 ARTIFACT_CONTENT_TYPE = "application/json"
 SNAPSHOT_CONTENT_TYPE = "application/gzip"
@@ -197,6 +198,8 @@ def source_row(source: Source, status: SourceStatus | None) -> dict[str, Any]:
         row["supersedes_ids"] = list(source.supersedes_ids)
     if source.redirects:
         row["redirects"] = list(source.redirects)
+    if source.fields:
+        row["fields"] = source.fields
     if status is not None:
         row["state"] = status.state
     return row
@@ -311,6 +314,8 @@ def feed_entry(
         entry["subtitle"] = feed.subtitle
     if feed.auth_roles:
         entry["auth"] = list(feed.auth_roles)
+    if feed.unsupported_roles:
+        entry["unsupported"] = list(feed.unsupported_roles)
     if feed.static_bytes is not None:
         entry["staticBytes"] = feed.static_bytes
     if feed.last_modified is not None:
@@ -591,6 +596,12 @@ def _catalog_stats(
     }
 
 
+def _accounting_stats(counts: Accounting | None) -> dict[str, Any]:
+    if counts is None:
+        return {}
+    return {"read": counts.read, "kept": counts.kept, "excluded": counts.excluded}
+
+
 def _duplication(
     sources: list[Source], feeds: list[Feed], contents: Mapping[str, FeedContent]
 ) -> dict[str, Any]:
@@ -626,10 +637,13 @@ def source_stats_document(
     contents: Mapping[str, FeedContent] | None = None,
     fetched: Mapping[str, Stored] | None = None,
     statuses: dict[str, SourceStatus] | None = None,
+    accounting: Mapping[str, Accounting] | None = None,
 ) -> bytes:
     """Per catalog counts, how the catalogs overlap, and how many feeds join
-    more than one entry. `fetched` is the schedule bucket's index."""
+    more than one entry. `fetched` is the schedule bucket's index; `accounting`
+    adds each catalog's entries read, kept and excluded."""
     contents = contents or {}
+    accounting = accounting or {}
     fetched = fetched or {}
     statuses = statuses or {}
     shared = overlap(sources, feeds, dict(contents))
@@ -647,7 +661,8 @@ def source_stats_document(
                     shared.listed[catalog],
                     shared.alone[catalog],
                 )
-                for catalog in sorted({s.catalog for s in sources})
+                | _accounting_stats(accounting.get(catalog))
+                for catalog in sorted({s.catalog for s in sources} | set(accounting))
             },
             "combinations": [
                 {"catalogs": list(combo), "feeds": n}

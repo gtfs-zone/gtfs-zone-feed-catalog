@@ -22,7 +22,7 @@ from collections import defaultdict
 
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Source, reference_targets
+from gtfs_zone_feed_catalog.catalog import Listing, Source, reference_targets
 from gtfs_zone_feed_catalog.urls import link_key
 
 log = logging.getLogger(__name__)
@@ -73,12 +73,14 @@ def merge(*groups: list[Source]) -> list[Source]:
 def drop_dangling(rows: list[Source]) -> list[Source]:
     """`rows` without the URL-less rows whose every reference names a row that
     is not listed (a GBFS feed, or a catalog skipped this run): such a row
-    describes nothing that can be checked or joined."""
+    describes nothing that can be checked or joined. A URL-less row with no
+    references stays."""
     ids = {row.source_id for row in rows}
     kept = [
         row
         for row in rows
         if row.urls
+        or not row.feed_references
         or any(
             target in ids
             for ref in row.feed_references
@@ -94,13 +96,20 @@ def drop_dangling(rows: list[Source]) -> list[Source]:
     description="Every catalog's rows, deduplicated, cross-linked and placed",
 )
 def sources(
-    transitland_atlas: list[Source],
-    mobility_database: list[Source],
-    ntd: list[Source],
-    transitous: list[Source],
+    transitland_atlas: Listing,
+    mobility_database: Listing,
+    ntd: Listing,
+    transitous: Listing,
 ) -> list[Source]:
     rows = cross_link(
-        drop_dangling(merge(transitland_atlas, mobility_database, ntd, transitous))
+        drop_dangling(
+            merge(
+                transitland_atlas.rows,
+                mobility_database.rows,
+                ntd.rows,
+                transitous.rows,
+            )
+        )
     )
 
     placed = sum(1 for row in rows if row.place.placed)

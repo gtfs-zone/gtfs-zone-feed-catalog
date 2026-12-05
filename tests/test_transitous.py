@@ -7,6 +7,7 @@ import tarfile
 import respx
 
 from gtfs_zone_feed_catalog.artifacts import catalog_url, source_row
+from gtfs_zone_feed_catalog.assets import transitland_atlas
 from gtfs_zone_feed_catalog.assets.endpoint_checks import check_targets, result_key
 from gtfs_zone_feed_catalog.assets.feeds import build_feeds
 from gtfs_zone_feed_catalog.assets.sources import drop_dangling, merge
@@ -237,7 +238,7 @@ def test_the_catalog_link_is_the_region_file():
 @respx.mock
 def test_the_asset_reads_the_tarball_with_one_get():
     route = respx.get(URL).respond(content=tarball(REGIONS))
-    rows = transitous()
+    rows = transitous().rows
     assert route.call_count == 1
     assert len(rows) == 6
 
@@ -245,16 +246,16 @@ def test_the_asset_reads_the_tarball_with_one_get():
 @respx.mock
 def test_a_failing_or_unreadable_tarball_yields_no_rows():
     respx.get(URL).respond(500)
-    assert transitous() == []
+    assert transitous().rows == []
     respx.get(URL).respond(content=b"not a tarball")
-    assert transitous() == []
+    assert transitous().rows == []
 
 
 def test_a_blank_url_skips_the_catalog(monkeypatch):
     monkeypatch.setattr(settings, "transitous_url", "")
     with respx.mock(assert_all_called=False) as mock:
         route = mock.get(URL)
-        assert transitous() == []
+        assert transitous().rows == []
         assert not route.called
 
 
@@ -291,12 +292,76 @@ def test_a_realtime_url_under_several_names_pairs_with_none():
     ]
 
 
-def test_a_url_that_is_not_http_is_skipped():
+def test_a_url_that_is_not_http_is_kept_and_not_checked():
     regions = {
         "it": [
             {"name": "STA", "type": "ftp", "url": "ftp://ftp.sta.bz.it/gtfs.zip"},
             {"name": "VIC", "type": "http", "url": "#1/google_transit.zip"},
             {"name": "KEY", "type": "url", "spec": "gtfs-rt", "url": "AGE-ENCRYPTED:x"},
+            {"name": "NONE", "type": "url"},
         ]
     }
-    assert build_sources(regions) == []
+    rows = build_sources(regions)
+    assert {row.source_id: next(iter(row.urls.values())) for row in rows} == {
+        "transitous:it/STA:static": "ftp://ftp.sta.bz.it/gtfs.zip",
+        "transitous:it/VIC:static": "#1/google_transit.zip",
+        "transitous:it/KEY:rt": "AGE-ENCRYPTED:x",
+    }
+    targets, skipped = check_targets(rows)
+    assert targets == {}
+    assert {r.error_class for r in skipped.values()} == {"unsupported_url"}
+    feeds = build_feeds(rows, skipped)
+    assert sorted(feed.unsupported_roles for feed in feeds) == [
+        ("realtime",),
+        ("scheduled",),
+        ("scheduled",),
+    ]
+
+
+def test_a_reference_to_a_schedule_with_only_historic_urls_joins_it():
+    docs = [
+        (
+            "piemonte.dmfr.json",
+            {
+                "feeds": [
+                    {"id": "f-old", "urls": {"static_historic": ["https://a.it/"]}}
+                ]
+            },
+        )
+    ]
+    regions = {
+        "it": [
+            {
+                "name": "Old",
+                "type": "transitland-atlas",
+                "transitland-atlas-id": "f-old",
+            }
+        ]
+    }
+    rows = drop_dangling(
+        [*transitland_atlas.build_sources(docs), *build_sources(regions)]
+    )
+    (feed,) = build_feeds(rows, {})
+    assert feed.members == ("tl:f-old:static", "transitous:it/Old:static")
+    assert (feed.urls, feed.state) == ({}, "unknown")
+
+
+def test_a_source_carries_its_describing_fields_and_never_its_keys():
+    source = {
+        "name": "Lyon",
+        "type": "http",
+        "url": "https://example.fr/gtfs.zip",
+        "license": {"spdx-identifier": "ODbL-1.0", "publisher": "SYTRAL"},
+        "x-data-gov-fr-dataset-id": "abc",
+        "headers": {"Authorization": "secret"},
+        "http-options": {"headers": {"ApiKey": "secret"}},
+        "api-key": "secret",
+        "fix": True,
+    }
+    (row,) = build_sources({"fr": [source]})
+    assert row.fields == {
+        "name": "Lyon",
+        "license": source["license"],
+        "x-data-gov-fr-dataset-id": "abc",
+    }
+    assert "secret" not in json.dumps(source_row(row, None))

@@ -28,7 +28,14 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Place, Source, make_rows
+from gtfs_zone_feed_catalog.catalog import (
+    Listing,
+    Place,
+    Source,
+    Tally,
+    given,
+    make_rows,
+)
 from gtfs_zone_feed_catalog.settings import settings
 
 if TYPE_CHECKING:
@@ -41,6 +48,29 @@ PAGE_SIZES = {"gtfs_feeds": 2500, "gtfs_rt_feeds": 1000}
 
 # GTFS-RT entity type -> the URL role it satisfies.
 ENTITY_ROLES = {"vp": "vehicles", "tu": "trip_updates", "sa": "alerts"}
+
+# API fields that describe a feed, carried as given. Never the contact email,
+# `latest_dataset` or `reliability_seal`, which change with every dataset, nor
+# `locations`, which is derived from the dataset's stops.
+FEED_FIELDS = (
+    "provider",
+    "feed_name",
+    "official",
+    "seasonal",
+    "note",
+    "external_ids",
+    "related_links",
+    "redirects",
+)
+SOURCE_INFO_FIELDS = (
+    "license_id",
+    "license_is_spdx",
+    "license_tags",
+    "license_notes",
+    "authentication_info_url",
+    "api_key_parameter_name",
+    "is_producer_url_unstable",
+)
 
 
 class MobilityDatabaseError(RuntimeError):
@@ -91,7 +121,9 @@ def fetch_window(
     return page, 0, len(page) < limit
 
 
-def iter_feeds(client: httpx.Client, path: str) -> Iterator[dict]:
+def iter_feeds(
+    client: httpx.Client, path: str, tally: Tally | None = None
+) -> Iterator[dict]:
     url = f"{settings.mobility_db_base_url}/{path}"
     page_size = PAGE_SIZES[path]
     offset = 0
@@ -100,6 +132,9 @@ def iter_feeds(client: httpx.Client, path: str) -> Iterator[dict]:
         if skipped == page_size:
             # Every record failed: the API is down, not one bad row.
             raise MobilityDatabaseError(f"{path} failed at every offset from {offset}")
+        if tally is not None and skipped:
+            tally.read += skipped
+            tally.excluded["unreadable"] += skipped
         yield from rows
         if exhausted:
             return
@@ -158,6 +193,14 @@ def _name(feed: dict) -> str:
     return provider or feed_name or feed.get("id", "")
 
 
+def feed_fields(feed: dict) -> dict[str, Any]:
+    """The API fields of `feed` that describe it."""
+    fields = given(feed, FEED_FIELDS)
+    if source_info := given(feed.get("source_info") or {}, SOURCE_INFO_FIELDS):
+        fields["source_info"] = source_info
+    return fields
+
+
 def _common(feed: dict) -> dict[str, Any]:
     source_info = feed.get("source_info") or {}
     return {
@@ -172,16 +215,32 @@ def _common(feed: dict) -> dict[str, Any]:
             for redirect in feed.get("redirects") or ()
             if (target := redirect.get("target_id"))
         ),
+        "fields": feed_fields(feed),
     }
 
 
-def build_static_sources(feeds: Iterator[dict] | list[dict]) -> list[Source]:
+def _usable(feed: dict, tally: Tally) -> bool:
+    tally.read += 1
+    if not feed.get("id"):
+        tally.exclude("noId")
+        return False
+    if not (feed.get("source_info") or {}).get("producer_url"):
+        tally.exclude("noUrl")
+        return False
+    tally.kept += 1
+    return True
+
+
+def build_static_sources(
+    feeds: Iterator[dict] | list[dict], tally: Tally | None = None
+) -> list[Source]:
+    tally = tally if tally is not None else Tally()
     rows: list[Source] = []
     for feed in feeds:
-        feed_id = feed.get("id")
-        url = (feed.get("source_info") or {}).get("producer_url") or ""
-        if not feed_id or not url:
+        if not _usable(feed, tally):
             continue
+        feed_id = feed["id"]
+        url = feed["source_info"]["producer_url"]
         place = place_of(feed)
         rows.extend(
             row.with_place(place)
@@ -196,13 +255,16 @@ def build_static_sources(feeds: Iterator[dict] | list[dict]) -> list[Source]:
     return rows
 
 
-def build_realtime_sources(feeds: Iterator[dict] | list[dict]) -> list[Source]:
+def build_realtime_sources(
+    feeds: Iterator[dict] | list[dict], tally: Tally | None = None
+) -> list[Source]:
+    tally = tally if tally is not None else Tally()
     rows: list[Source] = []
     for feed in feeds:
-        feed_id = feed.get("id")
-        url = (feed.get("source_info") or {}).get("producer_url") or ""
-        if not feed_id or not url:
+        if not _usable(feed, tally):
             continue
+        feed_id = feed["id"]
+        url = feed["source_info"]["producer_url"]
         # One endpoint, one URL, however many entity types it declares. A feed
         # that declares none is still realtime; it takes the untyped `realtime`
         # role so it is checked rather than silently dropped.
@@ -233,22 +295,25 @@ def build_realtime_sources(feeds: Iterator[dict] | list[dict]) -> list[Source]:
     group_name="catalogs",
     description="Mobility Database GTFS and GTFS-RT feeds, as source rows",
 )
-def mobility_database() -> list[Source]:
+def mobility_database() -> Listing:
     if not settings.mobility_db_refresh_token:
         # Not a failure: a developer without the token still gets a usable run
         # off the other catalogs.
         log.warning("MOBILITY_DB_REFRESH_TOKEN is unset; skipping the catalog")
-        return []
+        return Listing()
 
     with httpx.Client(
         timeout=120.0, headers={"User-Agent": settings.check_user_agent}
     ) as client:
         token = fetch_access_token(client, settings.mobility_db_refresh_token)
         client.headers["Authorization"] = f"Bearer {token}"
-        rows = build_static_sources(iter_feeds(client, "gtfs_feeds"))
-        rows += build_realtime_sources(iter_feeds(client, "gtfs_rt_feeds"))
+        tally = Tally()
+        rows = build_static_sources(iter_feeds(client, "gtfs_feeds", tally), tally)
+        rows += build_realtime_sources(
+            iter_feeds(client, "gtfs_rt_feeds", tally), tally
+        )
 
     rows.sort(key=lambda r: r.source_id)
     placed = sum(1 for r in rows if r.place.placed)
     log.info("mobility database: %d source rows, %d placed", len(rows), placed)
-    return rows
+    return Listing(rows, tally)
