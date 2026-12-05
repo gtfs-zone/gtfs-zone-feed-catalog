@@ -26,6 +26,7 @@ from gtfs_zone_feed_catalog import artifacts
 from gtfs_zone_feed_catalog.assets.check_history import SourceStatus
 from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
 from gtfs_zone_feed_catalog.assets.feeds import Feed, load_moved
+from gtfs_zone_feed_catalog.assets.source_accounting import Accounting
 from gtfs_zone_feed_catalog.catalog import Source
 from gtfs_zone_feed_catalog.heartbeat import push_heartbeat
 from gtfs_zone_feed_catalog.settings import settings
@@ -52,6 +53,7 @@ def publish(
     contents: dict[str, FeedContent] | None = None,
     moved: dict[str, str] | None = None,
     fetched: dict[str, Stored] | None = None,
+    accounting: dict[str, Accounting] | None = None,
 ) -> dict[str, int]:
     """Write every artifact, and return what a caller wants to report."""
     generated_at = generated_at or artifacts.utcnow()
@@ -70,7 +72,7 @@ def publish(
             sources, statuses, feeds, generated_at, contents
         ),
         "source-stats.json": artifacts.source_stats_document(
-            sources, feeds, generated_at, contents, fetched, statuses
+            sources, feeds, generated_at, contents, fetched, statuses, accounting
         ),
     }
     for key, body in documents.items():
@@ -181,6 +183,7 @@ def published_artifacts(
     feeds: list[Feed],
     check_history: dict[str, SourceStatus],
     feed_contents: dict[str, FeedContent],
+    source_accounting: dict[str, Accounting],
 ) -> None:
     store = get_object_store()
     metadata = publish(
@@ -192,6 +195,7 @@ def published_artifacts(
         contents=feed_contents,
         moved=load_moved() if settings.database_url else {},
         fetched=read_fetched(),
+        accounting=source_accounting,
     )
     heartbeat = push_heartbeat(settings)
     context.add_output_metadata(

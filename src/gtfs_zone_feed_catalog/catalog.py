@@ -10,6 +10,7 @@ rewrite.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
@@ -101,6 +102,27 @@ class Source:
 
     def with_links(self, links: tuple[str, ...]) -> Source:
         return replace(self, same_endpoint_as=links)
+
+
+@dataclass(slots=True)
+class Tally:
+    """What a catalog builder read: every entry, the entries that made a row,
+    and why each other entry made none."""
+
+    read: int = 0
+    kept: int = 0
+    excluded: Counter[str] = field(default_factory=Counter)
+
+    def exclude(self, reason: str) -> None:
+        self.excluded[reason] += 1
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """One catalog's rows, and the tally of the entries they came from."""
+
+    rows: list[Source] = field(default_factory=list)
+    tally: Tally = field(default_factory=Tally)
 
 
 # Source id prefix of the static rows each catalog's feed_references name.

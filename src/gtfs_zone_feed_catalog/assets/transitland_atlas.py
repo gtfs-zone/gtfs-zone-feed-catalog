@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import httpx
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Source, make_rows
+from gtfs_zone_feed_catalog.catalog import Listing, Source, Tally, make_rows
 from gtfs_zone_feed_catalog.settings import settings
 
 if TYPE_CHECKING:
@@ -158,7 +158,10 @@ def build_static_references(docs: Iterable[tuple[str, dict]]) -> dict[str, str]:
     return {rt: next(iter(s)) for rt, s in targets.items() if len(s) == 1}
 
 
-def build_sources(docs: Iterable[tuple[str, dict]]) -> list[Source]:
+def build_sources(
+    docs: Iterable[tuple[str, dict]], tally: Tally | None = None
+) -> list[Source]:
+    tally = tally if tally is not None else Tally()
     docs = list(docs)
     operators_by_feed_id = build_operator_index(docs)
     static_by_rt = build_static_references(docs)
@@ -167,15 +170,21 @@ def build_sources(docs: Iterable[tuple[str, dict]]) -> list[Source]:
 
     for origin, dmfr in docs:
         for feed in dmfr.get("feeds") or []:
+            tally.read += 1
             feed_id = feed.get("id")
-            if not feed_id or feed.get("spec", "gtfs") not in USABLE_SPECS:
+            spec = feed.get("spec", "gtfs")
+            if not feed_id:
+                tally.exclude("noId")
+                continue
+            if spec not in USABLE_SPECS:
+                tally.exclude(f"spec:{spec}")
                 continue
 
             urls = feed.get("urls") or {}
             op = operators_by_feed_id.get(feed_id) or {}
             license_url = (feed.get("license") or {}).get("url", "")
 
-            for row in make_rows(
+            made = make_rows(
                 catalog="transitland",
                 id_prefix="tl",
                 feed_id=feed_id,
@@ -190,10 +199,19 @@ def build_sources(docs: Iterable[tuple[str, dict]]) -> list[Source]:
                 alerts=urls.get("realtime_alerts", ""),
                 license_url=license_url,
                 supersedes_ids=tuple(feed.get("supersedes_ids") or ()),
-            ):
-                # The corpus repeats a feed id across files often enough to matter.
-                if row.source_id in seen:
-                    continue
+            )
+            if not made:
+                # A schedule listed only by `static_historic` URLs has no
+                # current one to check.
+                tally.exclude("noCurrentUrl" if spec == "gtfs" and urls else "noUrl")
+                continue
+            # The corpus repeats a feed id across files often enough to matter.
+            new = [row for row in made if row.source_id not in seen]
+            if not new:
+                tally.exclude("repeated")
+                continue
+            tally.kept += 1
+            for row in new:
                 seen.add(row.source_id)
                 if row.kind == "rt" and (target := static_by_rt.get(feed_id)):
                     row = replace(row, feed_references=(target,))
@@ -257,7 +275,7 @@ async def _fetch_remote() -> list[tuple[str, dict]]:
 @asset(
     group_name="catalogs", description="Transitland Atlas DMFR corpus, as source rows"
 )
-def transitland_atlas() -> list[Source]:
+def transitland_atlas() -> Listing:
     path = settings.transitland_atlas_path
     if path and (Path(path) / "feeds").is_dir():
         log.info("reading the DMFR corpus from %s", path)
@@ -266,6 +284,7 @@ def transitland_atlas() -> list[Source]:
         log.info("fetching the DMFR corpus from GitHub")
         docs = asyncio.run(_fetch_remote())
 
-    sources = build_sources(docs)
+    tally = Tally()
+    sources = build_sources(docs, tally)
     log.info("transitland: %d documents, %d source rows", len(docs), len(sources))
-    return sources
+    return Listing(sources, tally)

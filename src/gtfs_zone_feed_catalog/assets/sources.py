@@ -22,7 +22,7 @@ from collections import defaultdict
 
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Source, reference_targets
+from gtfs_zone_feed_catalog.catalog import Listing, Source, reference_targets
 from gtfs_zone_feed_catalog.urls import link_key
 
 log = logging.getLogger(__name__)
@@ -94,13 +94,20 @@ def drop_dangling(rows: list[Source]) -> list[Source]:
     description="Every catalog's rows, deduplicated, cross-linked and placed",
 )
 def sources(
-    transitland_atlas: list[Source],
-    mobility_database: list[Source],
-    ntd: list[Source],
-    transitous: list[Source],
+    transitland_atlas: Listing,
+    mobility_database: Listing,
+    ntd: Listing,
+    transitous: Listing,
 ) -> list[Source]:
     rows = cross_link(
-        drop_dangling(merge(transitland_atlas, mobility_database, ntd, transitous))
+        drop_dangling(
+            merge(
+                transitland_atlas.rows,
+                mobility_database.rows,
+                ntd.rows,
+                transitous.rows,
+            )
+        )
     )
 
     placed = sum(1 for row in rows if row.place.placed)

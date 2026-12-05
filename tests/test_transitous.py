@@ -237,7 +237,7 @@ def test_the_catalog_link_is_the_region_file():
 @respx.mock
 def test_the_asset_reads_the_tarball_with_one_get():
     route = respx.get(URL).respond(content=tarball(REGIONS))
-    rows = transitous()
+    rows = transitous().rows
     assert route.call_count == 1
     assert len(rows) == 6
 
@@ -245,16 +245,16 @@ def test_the_asset_reads_the_tarball_with_one_get():
 @respx.mock
 def test_a_failing_or_unreadable_tarball_yields_no_rows():
     respx.get(URL).respond(500)
-    assert transitous() == []
+    assert transitous().rows == []
     respx.get(URL).respond(content=b"not a tarball")
-    assert transitous() == []
+    assert transitous().rows == []
 
 
 def test_a_blank_url_skips_the_catalog(monkeypatch):
     monkeypatch.setattr(settings, "transitous_url", "")
     with respx.mock(assert_all_called=False) as mock:
         route = mock.get(URL)
-        assert transitous() == []
+        assert transitous().rows == []
         assert not route.called
 
 

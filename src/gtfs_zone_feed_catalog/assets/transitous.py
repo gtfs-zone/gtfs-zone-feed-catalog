@@ -17,7 +17,7 @@ A source is one of:
   reference to an Atlas realtime feed often declares no ``spec``.
 
 ``spec`` (default ``gtfs``) picks the kind: ``gtfs`` is static, ``gtfs-rt`` is
-realtime with the untyped ``realtime`` role. GBFS, SIRI and NeTEx are skipped
+realtime with the untyped ``realtime`` role. GBFS, SIRI and NeTEx are excluded
 and counted. A ``skip: true`` source stays a row with its ``skip-reason`` but
 is not checked or fetched; ``headers`` / ``api-key`` mark it as behind a key.
 
@@ -46,7 +46,7 @@ import httpx
 import pycountry
 from dagster import asset
 
-from gtfs_zone_feed_catalog.catalog import Place, Source
+from gtfs_zone_feed_catalog.catalog import Listing, Place, Source, Tally
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.urls import link_key, with_scheme
 
@@ -144,35 +144,39 @@ def _row(region: str, source: dict[str, Any], kind: str, source_id: str) -> Sour
     return Source(urls={role: with_scheme(source["url"].strip())}, **common)
 
 
-def build_sources(regions: dict[str, list[dict[str, Any]]]) -> list[Source]:
+def build_sources(
+    regions: dict[str, list[dict[str, Any]]], tally: Tally | None = None
+) -> list[Source]:
+    tally = tally if tally is not None else Tally()
     rows: list[Source] = []
-    skipped: Counter[str] = Counter()
     for region in sorted(regions):
         seen: Counter[tuple[str, str]] = Counter()
         for source in regions[region]:
+            tally.read += 1
             name = source.get("name")
             spec = source.get("spec") or "gtfs"
             kind = KINDS.get(spec)
             reference = REFERENCES.get(source.get("type") or "")
             if kind is None:
-                skipped[spec] += 1
+                tally.exclude(f"spec:{spec}")
                 continue
             if not isinstance(name, str) or not name.strip():
-                skipped["no name"] += 1
+                tally.exclude("noName")
                 continue
             if reference and not source.get(reference[0]):
-                skipped["no reference id"] += 1
+                tally.exclude("noReferenceId")
                 continue
             url = source.get("url")
             if not reference and not (isinstance(url, str) and url.strip()):
-                skipped["no url"] += 1
+                tally.exclude("noUrl")
                 continue
+            tally.kept += 1
             seen[name, kind] += 1
             suffix = f"-{seen[name, kind]}" if seen[name, kind] > 1 else ""
             source_id = f"transitous:{region}/{name}:{kind}{suffix}"
             rows.append(_row(region, source, kind, source_id))
-    if skipped:
-        log.info("transitous: skipped %s", dict(sorted(skipped.items())))
+    if tally.excluded:
+        log.info("transitous: excluded %s", dict(sorted(tally.excluded.items())))
     return sorted(unpair_shared(rows), key=lambda row: row.source_id)
 
 
@@ -196,11 +200,11 @@ def unpair_shared(rows: list[Source]) -> list[Source]:
     group_name="catalogs",
     description="Transitous region feed lists, from its repository tarball",
 )
-def transitous() -> list[Source]:
+def transitous() -> Listing:
     url = settings.transitous_url
     if not url:
         log.warning("TRANSITOUS_URL is unset; skipping the catalog")
-        return []
+        return Listing()
     try:
         response = httpx.get(
             url,
@@ -212,7 +216,8 @@ def transitous() -> list[Source]:
         regions = region_files(response.content)
     except (httpx.HTTPError, tarfile.TarError, OSError) as exc:
         log.warning("transitous catalog unavailable: %s", exc)
-        return []
-    rows = build_sources(regions)
+        return Listing()
+    tally = Tally()
+    rows = build_sources(regions, tally)
     log.info("transitous: %d region files, %d source rows", len(regions), len(rows))
-    return rows
+    return Listing(rows, tally)
