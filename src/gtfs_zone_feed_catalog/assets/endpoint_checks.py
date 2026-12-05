@@ -77,7 +77,7 @@ class CheckResult:
     etag: str = ""
     latency_ms: int | None = None
     # "" when ok. Otherwise one of: dns, tls, timeout, refused, http_4xx,
-    # http_5xx, other - or a skip reason: auth_required, relative.
+    # http_5xx, other - or a skip reason: auth_required, unsupported_url.
     error_class: str = ""
     method: str = ""
     skipped: bool = False
@@ -225,7 +225,7 @@ def check_targets(rows: list[Source]) -> tuple[dict[str, str], dict[str, CheckRe
     """
     targets: dict[str, str] = {}
     needs_auth: dict[str, str] = {}
-    relative: dict[str, str] = {}
+    unsupported: dict[str, str] = {}
 
     for row in rows:
         if row.skip_reason:
@@ -236,8 +236,9 @@ def check_targets(rows: list[Source]) -> tuple[dict[str, str], dict[str, CheckRe
                 continue
             key = normalize_url(url)
             if not key:
-                # A path-only URL: there is no one host to check.
-                relative.setdefault(url, url)
+                # Not http(s) (ftp, a path, an encrypted secret): a GET
+                # cannot serve it.
+                unsupported.setdefault(url, url)
                 continue
             if row.authentication_type:
                 needs_auth.setdefault(key, url)
@@ -254,9 +255,13 @@ def check_targets(rows: list[Source]) -> tuple[dict[str, str], dict[str, CheckRe
     }
     skipped |= {
         url: CheckResult(
-            url=url, ok=False, checked_at=now, error_class="relative", skipped=True
+            url=url,
+            ok=False,
+            checked_at=now,
+            error_class="unsupported_url",
+            skipped=True,
         )
-        for url in relative
+        for url in unsupported
     }
     return targets, skipped
 

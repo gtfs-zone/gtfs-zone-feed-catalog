@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 
 from gtfs_zone_feed_catalog import artifacts
 from gtfs_zone_feed_catalog.assets.check_history import SourceStatus
-from gtfs_zone_feed_catalog.assets.endpoint_checks import CheckResult
+from gtfs_zone_feed_catalog.assets.endpoint_checks import CheckResult, check_targets
 from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
 from gtfs_zone_feed_catalog.assets.feeds import Overlap, Side, build_feeds
 from gtfs_zone_feed_catalog.catalog import Place, Source
@@ -291,6 +291,16 @@ def test_a_role_only_behind_an_api_key_is_published_as_auth():
     entry = artifacts.feed_entry(feed, {})
     assert entry["auth"] == ["vehicles"]
     assert entry["roleState"]["vehicles"] == "unknown"
+
+
+def test_a_role_with_only_unsupported_urls_is_published_as_unsupported():
+    ftp = replace(STATIC, urls={"scheduled": "ftp://a.org/gtfs.zip"})
+    _, skipped = check_targets([ftp])
+    (feed,) = build_feeds([ftp], skipped)
+    entry = artifacts.feed_entry(feed, {})
+    assert entry["unsupported"] == ["scheduled"]
+    assert entry["state"] == "unknown"
+    assert "auth" not in entry
 
 
 def test_a_down_feed_is_down_since_its_earliest_failing_row():

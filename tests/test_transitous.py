@@ -291,12 +291,27 @@ def test_a_realtime_url_under_several_names_pairs_with_none():
     ]
 
 
-def test_a_url_that_is_not_http_is_skipped():
+def test_a_url_that_is_not_http_is_kept_and_not_checked():
     regions = {
         "it": [
             {"name": "STA", "type": "ftp", "url": "ftp://ftp.sta.bz.it/gtfs.zip"},
             {"name": "VIC", "type": "http", "url": "#1/google_transit.zip"},
             {"name": "KEY", "type": "url", "spec": "gtfs-rt", "url": "AGE-ENCRYPTED:x"},
+            {"name": "NONE", "type": "url"},
         ]
     }
-    assert build_sources(regions) == []
+    rows = build_sources(regions)
+    assert {row.source_id: next(iter(row.urls.values())) for row in rows} == {
+        "transitous:it/STA:static": "ftp://ftp.sta.bz.it/gtfs.zip",
+        "transitous:it/VIC:static": "#1/google_transit.zip",
+        "transitous:it/KEY:rt": "AGE-ENCRYPTED:x",
+    }
+    targets, skipped = check_targets(rows)
+    assert targets == {}
+    assert {r.error_class for r in skipped.values()} == {"unsupported_url"}
+    feeds = build_feeds(rows, skipped)
+    assert sorted(feed.unsupported_roles for feed in feeds) == [
+        ("realtime",),
+        ("scheduled",),
+        ("scheduled",),
+    ]

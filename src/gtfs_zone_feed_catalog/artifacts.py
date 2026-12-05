@@ -311,6 +311,8 @@ def feed_entry(
         entry["subtitle"] = feed.subtitle
     if feed.auth_roles:
         entry["auth"] = list(feed.auth_roles)
+    if feed.unsupported_roles:
+        entry["unsupported"] = list(feed.unsupported_roles)
     if feed.static_bytes is not None:
         entry["staticBytes"] = feed.static_bytes
     if feed.last_modified is not None:

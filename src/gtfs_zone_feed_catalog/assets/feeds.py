@@ -142,6 +142,8 @@ class Feed:
     last_modified: datetime | None = None
     # Roles whose every URL needs an API key we do not hold, so none is checked.
     auth_roles: tuple[str, ...] = ()
+    # Roles whose every URL is not http(s), so none is checked or fetched.
+    unsupported_roles: tuple[str, ...] = ()
     # What tells this feed apart from others of the same name: a Mobility
     # Database feed_name such as "Rail" or "Bus".
     subtitle: str = ""
@@ -630,17 +632,19 @@ def build_feed(
         role: [_url_state(url, results) for url in role_urls]
         for role, role_urls in ranked.items()
     }
-    auth_roles = tuple(
-        sorted(
-            role
-            for role, role_urls in ranked.items()
-            if all(
-                getattr(results.get(result_key(url)), "error_class", "")
-                == "auth_required"
-                for url in role_urls
+
+    def roles_skipped_as(error_class: str) -> tuple[str, ...]:
+        return tuple(
+            sorted(
+                role
+                for role, role_urls in ranked.items()
+                if all(
+                    getattr(results.get(result_key(url)), "error_class", "")
+                    == error_class
+                    for url in role_urls
+                )
             )
         )
-    )
 
     place = next(
         (row.place for row in ordered if row.place.placed),
@@ -673,7 +677,8 @@ def build_feed(
         place=place,
         static_bytes=best.content_length if best else None,
         last_modified=best.last_modified if best else None,
-        auth_roles=auth_roles,
+        auth_roles=roles_skipped_as("auth_required"),
+        unsupported_roles=roles_skipped_as("unsupported_url"),
         subtitle=feed_subtitle(members, name),
         agencies=agencies,
         bbox=feed_bbox(found),

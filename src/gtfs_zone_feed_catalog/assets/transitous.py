@@ -10,7 +10,7 @@ A source is one of:
 - ``http`` / ``url`` / ``ftp``: a URL of its own. ``url-override`` is
   Transitous' own mirror and is ignored. A URL that is not http(s) (an FTP
   server, an ``AGE-ENCRYPTED:`` secret, a ``#1/google_transit.zip`` a script
-  resolves) is not one we can request, and its source is skipped.
+  resolves) is kept as given; checks mark it ``unsupported_url``.
 - ``mobility-database`` / ``transitland-atlas``: an ``mdb-id`` or a
   ``transitland-atlas-id``, and no URL. The row carries none either and joins
   the referenced feed's rows by ``feed_references``, whatever their kind: a
@@ -48,7 +48,7 @@ from dagster import asset
 
 from gtfs_zone_feed_catalog.catalog import Place, Source
 from gtfs_zone_feed_catalog.settings import settings
-from gtfs_zone_feed_catalog.urls import is_absolute, link_key, with_scheme
+from gtfs_zone_feed_catalog.urls import link_key, with_scheme
 
 log = logging.getLogger(__name__)
 
@@ -164,10 +164,8 @@ def build_sources(regions: dict[str, list[dict[str, Any]]]) -> list[Source]:
                 skipped["no reference id"] += 1
                 continue
             url = source.get("url")
-            if not reference and not (
-                isinstance(url, str) and is_absolute(with_scheme(url.strip()))
-            ):
-                skipped["no http(s) url"] += 1
+            if not reference and not (isinstance(url, str) and url.strip()):
+                skipped["no url"] += 1
                 continue
             seen[name, kind] += 1
             suffix = f"-{seen[name, kind]}" if seen[name, kind] > 1 else ""
