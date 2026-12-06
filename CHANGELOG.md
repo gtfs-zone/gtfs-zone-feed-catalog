@@ -1,3 +1,17 @@
+## v0.25.0 (2026-12-06)
+
+### Feat
+
+- **sources**: each row carries its catalog's describing fields as given
+- **transitland**: a schedule with only static_historic URLs is a row with no URL
+- **source-stats**: entries read, kept and excluded by reason per catalog
+- **sources**: keep entries whose URL is not http(s), marked unsupported_url
+
+### Fix
+
+- **transitland**: read a feed's authorization as its authentication_type
+- **fetch**: keep fingerprint files in the orphan sweep, raise facts_workers to 4
+
 ## v0.24.0 (2026-12-02)
 
 ### Feat
