@@ -1,3 +1,9 @@
+## v0.25.1 (2026-12-08)
+
+### Fix
+
+- **checks**: a non-http URL on a skipped row is unsupported
+
 ## v0.25.0 (2026-12-06)
 
 ### Feat
