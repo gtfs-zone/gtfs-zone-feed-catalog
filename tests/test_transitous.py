@@ -365,3 +365,26 @@ def test_a_source_carries_its_describing_fields_and_never_its_keys():
         "x-data-gov-fr-dataset-id": "abc",
     }
     assert "secret" not in json.dumps(source_row(row, None))
+
+
+def test_a_role_of_unsupported_urls_is_unsupported_when_a_row_is_skipped():
+    regions = {
+        "hu": [
+            {"name": "bkk", "type": "url", "spec": "gtfs-rt", "url": "AGE-ENCRYPTED:a"},
+            {
+                "name": "bkk",
+                "type": "url",
+                "spec": "gtfs-rt",
+                "url": "AGE-ENCRYPTED:b",
+                "skip": True,
+                "skip-reason": "We currently don't make use of vehicle positions feeds",
+            },
+        ]
+    }
+    rows = build_sources(regions)
+    assert any(row.skip_reason for row in rows)
+    targets, skipped = check_targets(rows)
+    assert targets == {}
+    assert set(skipped) == {"AGE-ENCRYPTED:a", "AGE-ENCRYPTED:b"}
+    (feed,) = build_feeds(rows, skipped)
+    assert feed.unsupported_roles == ("realtime",)
