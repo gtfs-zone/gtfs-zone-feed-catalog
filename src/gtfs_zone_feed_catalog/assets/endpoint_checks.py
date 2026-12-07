@@ -221,15 +221,14 @@ def check_targets(rows: list[Source]) -> tuple[dict[str, str], dict[str, CheckRe
     Returns the checkable targets (normalized key -> one raw URL to request) and
     the already-decided skips. A URL that only ever appears on a feed needing an
     API key we do not hold is skipped rather than checked into a guaranteed 401.
-    A row its catalog skips contributes no URL.
+    A row its catalog skips contributes no URL to check; its URLs that are not
+    http(s) are still skipped as unsupported.
     """
     targets: dict[str, str] = {}
     needs_auth: dict[str, str] = {}
     unsupported: dict[str, str] = {}
 
     for row in rows:
-        if row.skip_reason:
-            continue
         for role in row.roles:
             url = row.urls.get(role, "")
             if not url:
@@ -239,6 +238,8 @@ def check_targets(rows: list[Source]) -> tuple[dict[str, str], dict[str, CheckRe
                 # Not http(s) (ftp, a path, an encrypted secret): a GET
                 # cannot serve it.
                 unsupported.setdefault(url, url)
+                continue
+            if row.skip_reason:
                 continue
             if row.authentication_type:
                 needs_auth.setdefault(key, url)
