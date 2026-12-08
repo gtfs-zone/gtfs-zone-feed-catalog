@@ -25,7 +25,7 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from gtfs_zone_feed_fetch.localities import ATTRIBUTION as LOCALITIES_ATTRIBUTION
+from gtfs_zone_feed_fetch.divisions import ATTRIBUTION as DIVISIONS_ATTRIBUTION
 
 from gtfs_zone_feed_catalog.assets.feeds import (
     Overlap,
@@ -503,8 +503,8 @@ def search_document(
     return dumps(
         {
             "generated_at": generated_at.isoformat(),
-            # Municipality place tags come from Overture's OSM-derived data.
-            "attribution": ATTRIBUTION | {"places": LOCALITIES_ATTRIBUTION},
+            # Place tags come from Overture's OSM-derived data.
+            "attribution": ATTRIBUTION | {"places": DIVISIONS_ATTRIBUTION},
             "count": len(feeds),
             "feeds": [search_entry(f, statuses, contents, rows) for f in feeds],
         }

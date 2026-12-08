@@ -413,7 +413,7 @@ def test_a_search_entry_is_the_feed_cut_down():
     (feed,) = build_feeds(rows, results)
     document = json.loads(artifacts.search_document([feed], {}, NOW, sources=rows))
     (entry,) = document["feeds"]
-    assert document["attribution"]["places"].startswith("Municipalities: Overture")
+    assert document["attribution"]["places"].startswith("Places: Overture")
     assert entry == {
         "i": feed.feed_id,
         "n": "Metro",
