@@ -1,8 +1,8 @@
-"""The locality file timetable-sites reads for municipality place tags.
+"""The division file ``feed_facts`` reads for place tags.
 
 Built from the latest Overture Maps release's ``division_area`` parquet by
-``gtfs_zone_feed_fetch.localities.build`` and kept in the private schedule
-bucket at ``LOCALITIES_KEY``, with the release it came from at
+``gtfs_zone_feed_fetch.divisions.build`` and kept in the private schedule
+bucket at ``DIVISIONS_KEY``, with the release it came from at
 ``RELEASE_KEY``. A run whose latest release is already the stored one
 writes nothing. The parquet is written before the release name, so a failed
 upload is retried on the next run.
@@ -19,7 +19,7 @@ from pathlib import Path
 import obstore
 from dagster import MaterializeResult, asset
 from gtfs_zone_db_models.object_store import ObjectNotFound, ObjectStore
-from gtfs_zone_feed_fetch.localities import (
+from gtfs_zone_feed_fetch.divisions import (
     build,
     latest_overture_release,
     overture_source,
@@ -30,8 +30,8 @@ from gtfs_zone_feed_catalog.zips import ZipStoreSettings
 
 log = logging.getLogger(__name__)
 
-LOCALITIES_KEY = "localities/localities.parquet"
-RELEASE_KEY = "localities/release.txt"
+DIVISIONS_KEY = "divisions/divisions.parquet"
+RELEASE_KEY = "divisions/release.txt"
 
 
 def stored_release(store: ObjectStore) -> str:
@@ -51,30 +51,30 @@ def refresh(
         return {"release": release, "skipped": True}
     with tempfile.TemporaryDirectory(dir=settings.fetch_workdir or None) as tmp:
         workdir = Path(tmp)
-        out = workdir / "localities.parquet"
+        out = workdir / "divisions.parquet"
         rows = builder(
             overture_source(release),
             out,
             workdir=workdir,
-            memory_limit=settings.localities_memory,
+            memory_limit=settings.divisions_memory,
         )
         size = out.stat().st_size
         obstore.put(
             store.store,
-            LOCALITIES_KEY,
+            DIVISIONS_KEY,
             out,
             attributes={"Content-Type": "application/vnd.apache.parquet"},
         )
     store.put(RELEASE_KEY, release.encode(), content_type="text/plain")
-    log.info("%d localities from %s, %d bytes", rows, release, size)
+    log.info("%d divisions from %s, %d bytes", rows, release, size)
     return {"release": release, "skipped": False, "rows": rows, "bytes": size}
 
 
-@asset(description="Overture localities for the sites' municipality place tags")
-def localities() -> MaterializeResult:
+@asset(description="Overture divisions for the feeds' place tags")
+def divisions() -> MaterializeResult:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
-        log.warning("ZIPS_S3_ENDPOINT is unset; no localities built")
+        log.warning("ZIPS_S3_ENDPOINT is unset; no divisions built")
         return MaterializeResult(metadata={"skipped": True})
     store = ObjectStore(zip_settings)
     return MaterializeResult(metadata=refresh(store, latest_overture_release()))

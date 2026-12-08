@@ -16,13 +16,13 @@ order:
 | `feed_fetch` | Conditional GET of every static URL; the latest body per URL in the private schedule bucket (see [Schedule store](#schedule-store)); the response is that URL's check |
 | `endpoint_checks` | HEAD (ranged GET on fallback) every download URL `feed_fetch` did not request; size (static only), `Last-Modified`, `ETag` |
 | `check_history` | Fold the checks into one answer per source; record each URL's check and state changes in Postgres |
-| `feed_facts` | Scan every stored zip once per sha256 (`gtfs_zone_feed_fetch.facts.scan`, in memory-capped workers): feed_info, service range, agencies, counts, languages, location and place tags (municipalities from a copy of the stored locality file), the cleaned-data hash, kept as `gtfs/<sha256>.facts.json`, and the agency fingerprints from the same scan as `gtfs/<sha256>.fingerprint.parquet`; a zip with current facts and no fingerprint is scanned again only when `overlaps` could pair it |
+| `feed_facts` | Scan every stored zip once per sha256 (`gtfs_zone_feed_fetch.facts.scan`, in memory-capped workers): feed_info, service range, agencies, counts, languages, location and place tags (Overture divisions and municipalities from a copy of the stored division file), the cleaned-data hash, kept as `gtfs/<sha256>.facts.json`, and the agency fingerprints from the same scan as `gtfs/<sha256>.fingerprint.parquet`; a zip with current facts and no fingerprint is scanned again only when `overlaps` could pair it |
 | `feed_contents` | What each schedule's download held (ok, not_zip, missing_files, ...; feed_info, service range, counts, place tags): from `feed_facts`, else timetable-sites's content report; recorded per URL, with outcome changes |
 | `feeds` | Group rows into logical feeds (one per transit system) with persisted, sticky ids; agencies and overlaps per feed (shared agencies confirmed by fingerprint edges); metadata: cleaned-hash joins, overlap counts (`overlaps_scored`) and every rename against the stored name |
 | `source_overlap` | Feeds with a schedule by catalog combination, and per catalog pair the feeds, schedule URLs and bodies (sha256) both list; metadata in the Dagster UI only |
 | `history_retention` | Delete old `endpoint_state`, `endpoint_content_state` and `endpoint_version` rows, and absent sources, endpoints and feeds, past their window |
 | `published_artifacts` | Write the JSON artifacts and dated snapshots to the public bucket; reads `gtfs/index.json` for `source-stats.json` |
-| `localities` | Own weekly job (`weekly_localities`, a heavy run): when Overture has a release newer than the stored one, build the locality file (`gtfs_zone_feed_fetch.localities.build`) into the schedule bucket for the municipality tags of `feed_facts` and timetable-sites |
+| `divisions` | Own weekly job (`weekly_divisions`, a heavy run): when Overture has a release newer than the stored one, build the division file (`gtfs_zone_feed_fetch.divisions.build`) into the schedule bucket for the place tags of `feed_facts` |
 
 ## Artifacts
 
@@ -75,8 +75,9 @@ bucket (`ZIPS_S3_*`, default `gtfs-zips`), not the public one:
 | `gtfs/<sha256>.facts.json` | `feed_facts`' scan of that zip: `version` (`FACTS_VERSION`), `outcome` (`ok`, `not_zip`, `missing_files`, `parse_error`, `memory`), `detail`, `facts` (the content report's facts; empty unless ok) |
 | `gtfs/<sha256>.fingerprint.parquet` | `feed_facts`' agency fingerprints of that zip, when its facts are ok (`gtfs_zone_feed_fetch.fingerprint`): a row per agency with `agency_id`, `name`, sorted `cells` and aligned `edge_from` / `edge_to` on the 150 m grid; `version` (`FINGERPRINT_VERSION`), `cell_metres` and `reappearances` in the file metadata |
 | `dagster/<asset>.pickle` | The last value of each asset, read by the next run's downstream steps (`io_manager.StoreIOManager`); without `ZIPS_S3_ENDPOINT`, Dagster's filesystem IO manager under `DAGSTER_HOME` instead |
-| `localities/localities.parquet` | The `localities` asset's file: Overture `division_area` localities, Hilbert-sorted, read by timetable-sites over S3 and copied by `feed_facts` for its scans |
-| `localities/release.txt` | The Overture release that file was built from, written after it |
+| `divisions/divisions.parquet` | The `divisions` asset's file: Overture `division_area` countries, dependencies, regions, counties and localities, one kind per row group, each kind Hilbert-sorted, copied by `feed_facts` for its scans |
+| `divisions/release.txt` | The Overture release that file was built from, written after it |
+| `localities/localities.parquet` | The locality file an earlier `localities` asset wrote, no longer updated, read by timetable-sites over S3 |
 | `gtfs/index.json` | `generated`, `maxBytes`, and `urls`: normalized URL to `url` (as requested), `checked`, `outcome` (`ok`, `not_modified`, `too_large`, `http_error`, `error`), `status`, `key` (the stored object, `""` when none), `sha256`, `bytes`, `kind` (`zip`, `html`, `json`, `xml`, `empty`, `unknown`), `contentType`, `etag`, `lastModified` (header values as received), `fetched` (last download), `since` (last sha256 change) |
 
 The request is a conditional GET with the stored body's validators; a 304 or a
@@ -186,9 +187,9 @@ not hidden.
 | `FETCH_CONCURRENCY` | Global cap on in-flight schedule downloads (default 8); the per-host delay is `CHECK_PER_HOST_DELAY_SECONDS` |
 | `FETCH_MAX_BYTES` | Largest body `feed_fetch` stores (default 2,000,000,000) |
 | `FETCH_BODY_MAX_BYTES` | Largest non-zip body it stores (default 1,000,000) |
-| `FETCH_WORKDIR` | Where downloads are written before upload, and zips and the locality file copied for `feed_facts`; blank is the system temp dir |
+| `FETCH_WORKDIR` | Where downloads are written before upload, and zips and the division file copied for `feed_facts`; blank is the system temp dir |
 | `FACTS_WORKERS` | Zips `feed_facts` scans at once, each in a process of its own (default 4) |
-| `LOCALITIES_MEMORY` | duckdb `memory_limit` for the `localities` build (default `4GB`) |
+| `DIVISIONS_MEMORY` | duckdb `memory_limit` for the `divisions` build (default `4GB`) |
 | `FACTS_WORKER_MEMORY` | Address space cap per facts worker in bytes (default 3,000,000,000); a zip over it is stored as `memory` |
 | `STATE_RETENTION_DAYS` | Age at which `endpoint_state`, `endpoint_content_state` and `endpoint_version` rows are deleted (default 400) |
 | `SOURCE_ABSENT_RETENTION_DAYS` | Days absent before a `source`, `endpoint` or `feed` row is deleted (default 90) |

@@ -1,8 +1,8 @@
 """Dagster entrypoint. The code server and ``dagster dev`` both load this module.
 
 Assets are collected by walking ``gtfs_zone_feed_catalog.assets``, so adding an asset is
-adding a module. One job over all of them but ``localities``, on one daily
-schedule; ``localities`` has its own weekly job. Nothing
+adding a module. One job over all of them but ``divisions``, on one daily
+schedule; ``divisions`` has its own weekly job. Nothing
 retries a run: the UI's re-execute button is the retry mechanism, and a catalog
 that is late by an hour is not worth a second trigger path. The one sensor,
 ``run_failure_alert``, only reports failed runs in every code location.
@@ -36,7 +36,7 @@ ALL_ASSETS = load_assets_from_package_module(assets)
 
 daily_catalog = define_asset_job(
     "daily_catalog",
-    selection=AssetSelection.all() - AssetSelection.assets("localities"),
+    selection=AssetSelection.all() - AssetSelection.assets("divisions"),
     description="Ingest every catalog, check every endpoint, publish the artifacts",
 )
 
@@ -54,16 +54,16 @@ daily_schedule = ScheduleDefinition(
 
 # Overture releases about monthly; a run with no new release writes nothing.
 # The heavy tag keeps it out of the sites runs that read the file.
-weekly_localities = define_asset_job(
-    "weekly_localities",
-    selection=AssetSelection.assets("localities"),
-    description="Rebuild the locality file from a new Overture release",
+weekly_divisions = define_asset_job(
+    "weekly_divisions",
+    selection=AssetSelection.assets("divisions"),
+    description="Rebuild the division file from a new Overture release",
     tags={"gtfs.zone/memory": "heavy"},
 )
 
-weekly_localities_schedule = ScheduleDefinition(
-    name="weekly_localities_schedule",
-    job=weekly_localities,
+weekly_divisions_schedule = ScheduleDefinition(
+    name="weekly_divisions_schedule",
+    job=weekly_divisions,
     cron_schedule="0 6 * * 1",
     execution_timezone="UTC",
     default_status=DefaultScheduleStatus.RUNNING,
@@ -79,7 +79,7 @@ resources = (
 defs = Definitions(
     assets=ALL_ASSETS,
     resources=resources,
-    jobs=[daily_catalog, weekly_localities],
-    schedules=[daily_schedule, weekly_localities_schedule],
+    jobs=[daily_catalog, weekly_divisions],
+    schedules=[daily_schedule, weekly_divisions_schedule],
     sensors=[run_failure_alert],
 )

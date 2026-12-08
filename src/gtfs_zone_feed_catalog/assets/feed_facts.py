@@ -6,8 +6,9 @@ only zips that are new, or whose facts an older ``FACTS_VERSION`` wrote. Each
 zip is copied from the bucket to a temp file in ``fetch_workdir`` by this
 process, then scanned by a worker process of its own capped in address space:
 ``facts_workers`` zips on disk and in flight at once. A run with zips to scan
-first copies the locality file (``localities.LOCALITIES_KEY``) to a temp file
-for the workers' municipality tags; with none stored, facts have no tags.
+first copies the division file (``divisions.DIVISIONS_KEY``) to a temp file
+for the workers' place tags; with none stored, facts have no division or
+municipality tags.
 
 The result is each indexed URL's content by normalized URL, in the shape of
 timetable-sites's content report: ``ok`` with facts, ``not_zip`` with what the
@@ -45,9 +46,9 @@ from gtfs_zone_feed_fetch.pool import WorkerError, isolated
 from gtfs_zone_feed_fetch.store import PREFIX, Stored, facts_key, fingerprint_key
 
 from gtfs_zone_feed_catalog import facts_worker
+from gtfs_zone_feed_catalog.assets.divisions import DIVISIONS_KEY
 from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
 from gtfs_zone_feed_catalog.assets.feeds import intersect, normalize_agency
-from gtfs_zone_feed_catalog.assets.localities import LOCALITIES_KEY
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.zips import ZipStoreSettings, read_index
 
@@ -131,25 +132,25 @@ def copied(store: ObjectStore, key: str, suffix: str) -> Iterator[str]:
 
 
 @contextmanager
-def locality_file(store: ObjectStore) -> Iterator[str | None]:
-    """The stored locality file in a temp file, None when there is none."""
+def division_file(store: ObjectStore) -> Iterator[str | None]:
+    """The stored division file in a temp file, None when there is none."""
     try:
-        store.stat(LOCALITIES_KEY)
+        store.stat(DIVISIONS_KEY)
     except ObjectNotFound:
-        log.warning("no %s; facts without municipality tags", LOCALITIES_KEY)
+        log.warning("no %s; facts without division tags", DIVISIONS_KEY)
         yield None
         return
-    with copied(store, LOCALITIES_KEY, ".parquet") as path:
+    with copied(store, DIVISIONS_KEY, ".parquet") as path:
         yield path
 
 
 def scan_stored(
-    store: ObjectStore, sha: str, localities: str | None = None
+    store: ObjectStore, sha: str, divisions: str | None = None
 ) -> Scanned | WorkerError:
     """Copy ``gtfs/<sha>.zip`` to a temp file and scan it in a capped worker."""
     with copied(store, f"{PREFIX}{sha}.zip", ".zip") as path:
         return isolated(
-            partial(facts_worker.scan_doc, localities=localities),
+            partial(facts_worker.scan_doc, divisions=divisions),
             path,
             settings.facts_worker_memory,
         )
@@ -159,7 +160,7 @@ def compute_missing(
     store: ObjectStore,
     todo: list[str],
     docs: dict[str, dict[str, Any]],
-    localities: str | None = None,
+    divisions: str | None = None,
 ) -> None:
     """Compute and store the facts and fingerprints of ``todo``, adding the
     facts to ``docs``."""
@@ -168,7 +169,7 @@ def compute_missing(
     outcomes: dict[str, int] = {}
     with ThreadPoolExecutor(max(settings.facts_workers, 1)) as threads:
         futures = {
-            threads.submit(scan_stored, store, sha, localities): sha for sha in todo
+            threads.submit(scan_stored, store, sha, divisions): sha for sha in todo
         }
         for done, future in enumerate(as_completed(futures), 1):
             sha = futures[future]
@@ -240,8 +241,8 @@ def facts(store: ObjectStore) -> dict[str, FeedContent]:
         len(backfill),
     )
     if todo:
-        with locality_file(store) as localities:
-            compute_missing(store, todo, docs, localities)
+        with division_file(store) as divisions:
+            compute_missing(store, todo, docs, divisions)
 
     return {
         key: content_of(key, entry, docs.get(entry.sha256))

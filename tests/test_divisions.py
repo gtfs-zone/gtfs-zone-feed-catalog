@@ -2,7 +2,7 @@ import pytest
 from gtfs_zone_db_models.object_store import ObjectStore
 from obstore.store import MemoryStore
 
-from gtfs_zone_feed_catalog.assets import localities as module
+from gtfs_zone_feed_catalog.assets import divisions as module
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.zips import ZipStoreSettings
 
@@ -15,7 +15,7 @@ def store(tmp_path, monkeypatch):
 
 def fake_build(calls):
     def build(source, out, workdir, memory_limit):
-        assert memory_limit == settings.localities_memory
+        assert memory_limit == settings.divisions_memory
         calls.append(source)
         out.write_bytes(b"PAR1")
         return 7
@@ -28,7 +28,7 @@ def test_builds_a_new_release_then_skips_it(store):
     first = module.refresh(store, "2026-11-18.0", fake_build(calls))
     assert first == {"release": "2026-11-18.0", "skipped": False, "rows": 7, "bytes": 4}
     assert calls == [module.overture_source("2026-11-18.0")]
-    assert store.get(module.LOCALITIES_KEY) == b"PAR1"
+    assert store.get(module.DIVISIONS_KEY) == b"PAR1"
     assert store.get(module.RELEASE_KEY) == b"2026-11-18.0"
 
     again = module.refresh(store, "2026-11-18.0", fake_build(calls))
@@ -55,4 +55,4 @@ def test_no_endpoint_builds_nothing(monkeypatch):
     monkeypatch.setattr(
         module, "latest_overture_release", lambda: pytest.fail("listed Overture")
     )
-    assert module.localities().metadata["skipped"] is True
+    assert module.divisions().metadata["skipped"] is True

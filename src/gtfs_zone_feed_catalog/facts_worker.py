@@ -9,9 +9,9 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from gtfs_zone_feed_fetch.divisions import Divisions
 from gtfs_zone_feed_fetch.facts import FACTS_VERSION, scan_fingerprinted
 from gtfs_zone_feed_fetch.fingerprint import to_parquet
-from gtfs_zone_feed_fetch.localities import Localities
 from gtfs_zone_feed_fetch.reader import MissingFiles
 
 DETAIL_LENGTH = 200
@@ -29,13 +29,13 @@ def facts_doc(
     }
 
 
-def scan_doc(path: str, localities: str | None = None) -> tuple[dict[str, Any], bytes]:
-    """The facts document of the zip at ``path``, with municipality tags from
-    the locality file at ``localities`` when given, and its
+def scan_doc(path: str, divisions: str | None = None) -> tuple[dict[str, Any], bytes]:
+    """The facts document of the zip at ``path``, with division and
+    municipality tags from the division file at ``divisions`` when given, and its
     ``gtfs/<sha256>.fingerprint.parquet`` file, b"" unless the outcome is ok. A
     zip that cannot be read is an outcome."""
     try:
-        found = Localities(localities) if localities else None
+        found = Divisions(divisions) if divisions else None
         facts, fingerprint = scan_fingerprinted(Path(path), found)
         return facts_doc("ok", facts=facts), to_parquet(fingerprint)
     except zipfile.BadZipFile as exc:
