@@ -1,3 +1,15 @@
+## v0.26.0 (2026-12-08)
+
+### BREAKING CHANGE
+
+- the `localities` asset, its job and schedule and
+`LOCALITIES_MEMORY` are renamed `divisions`, `weekly_divisions`,
+`weekly_divisions_schedule` and `DIVISIONS_MEMORY`.
+
+### Feat
+
+- place tags from Overture divisions
+
 ## v0.25.1 (2026-12-08)
 
 ### Fix
