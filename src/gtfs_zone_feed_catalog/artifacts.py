@@ -26,6 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from gtfs_zone_feed_fetch.divisions import ATTRIBUTION as DIVISIONS_ATTRIBUTION
+from gtfs_zone_feed_fetch.divisions import KINDS as DIVISION_KINDS
 
 from gtfs_zone_feed_catalog.assets.feeds import (
     Overlap,
@@ -507,6 +508,53 @@ def search_document(
             "attribution": ATTRIBUTION | {"places": DIVISIONS_ATTRIBUTION},
             "count": len(feeds),
             "feeds": [search_entry(f, statuses, contents, rows) for f in feeds],
+        }
+    )
+
+
+def places_document(
+    feeds: list[Feed],
+    generated_at: datetime,
+    contents: dict[str, FeedContent] | None = None,
+) -> bytes:
+    """Every division a feed's stations are in, from the content reports.
+
+    `places` is one table, sorted by kind (largest first), name and Overture
+    id; each place has its kind `k`, name `n`, English name `e` and the index
+    `p` of its parent when the parent is in the table. Overture ids are left
+    out: they would more than double the compressed file. `feeds` maps
+    each feed id to the indexes of its places, most stop times first. Keys are
+    short: the file is fetched whole by a search on its first query."""
+    found: dict[str, dict[str, Any]] = {}
+    tagged: dict[str, list[str]] = {}
+    for feed in feeds:
+        content = feed_content(feed, contents)
+        divisions = (content.facts.get("divisions") if content else None) or []
+        if divisions:
+            tagged[feed.feed_id] = [d["id"] for d in divisions]
+            found.update((d["id"], d) for d in divisions)
+    ordered = sorted(
+        found.values(),
+        key=lambda d: (DIVISION_KINDS.index(d["kind"]), d.get("name", ""), d["id"]),
+    )
+    index = {d["id"]: i for i, d in enumerate(ordered)}
+    places = []
+    for d in ordered:
+        place = {"k": d["kind"], "n": d.get("name", "")}
+        if d.get("nameEn"):
+            place["e"] = d["nameEn"]
+        if d.get("parent") in index:
+            place["p"] = index[d["parent"]]
+        places.append(place)
+    return dumps(
+        {
+            "generated_at": generated_at.isoformat(),
+            "attribution": ATTRIBUTION | {"places": DIVISIONS_ATTRIBUTION},
+            "count": len(places),
+            "places": places,
+            "feeds": {
+                feed_id: [index[i] for i in ids] for feed_id, ids in tagged.items()
+            },
         }
     )
 

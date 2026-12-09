@@ -67,6 +67,7 @@ def publish(
         "search.json": artifacts.search_document(
             feeds, statuses, generated_at, contents, sources
         ),
+        "places.json": artifacts.places_document(feeds, generated_at, contents),
         "status.json": artifacts.status_document(statuses, generated_at),
         "summary.json": artifacts.summary_document(
             sources, statuses, feeds, generated_at, contents
@@ -172,7 +173,8 @@ def read_fetched() -> dict[str, Stored]:
 
 @asset(
     description=(
-        "sources, feeds, search, status, summary, source stats, snapshot and manifest"
+        "sources, feeds, search, places, status, summary, source stats, snapshot and "
+        "manifest"
     ),
     # Ordering only: source-stats.json reads the index feed_fetch writes.
     deps=["feed_fetch"],
