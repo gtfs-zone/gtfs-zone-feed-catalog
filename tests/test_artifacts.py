@@ -470,6 +470,69 @@ def test_a_search_entry_carries_the_content_reports_place_tags():
     assert "pt" not in artifacts.search_entry(feed, {})
 
 
+def test_places_list_every_division_once_and_each_feeds_by_stop_times():
+    us = {"id": "us", "kind": "country", "name": "United States"}
+    ma = {"id": "ma", "kind": "region", "name": "Massachusetts", "parent": "us"}
+    boston = {"id": "bos", "kind": "locality", "name": "Boston", "parent": "ma"}
+    cambridge = {"id": "cam", "kind": "locality", "name": "Cambridge", "parent": "ma"}
+    tokyo = {
+        "id": "tyo",
+        "kind": "locality",
+        "name": "東京都",
+        "nameEn": "Tokyo",
+        "parent": "jp",
+    }
+    other = Source(
+        source_id="tl:f-other:static",
+        catalog="transitland",
+        kind="static",
+        feed_id="f-other",
+        name="Other",
+        urls={"scheduled": "https://b.org/gtfs.zip"},
+    )
+    unread = Source(
+        source_id="tl:f-unread:static",
+        catalog="transitland",
+        kind="static",
+        feed_id="f-unread",
+        name="Unread",
+        urls={"scheduled": "https://c.org/gtfs.zip"},
+    )
+    feeds = build_feeds([STATIC, other, unread], {})
+
+    def content(url: str, divisions: list[dict]) -> FeedContent:
+        return FeedContent(
+            url=url,
+            outcome="ok",
+            checked=date(2026, 12, 9),
+            since=date(2026, 12, 1),
+            facts={"divisions": divisions},
+        )
+
+    contents = {
+        "https://a.org/gtfs.zip": content(
+            "https://a.org/gtfs.zip", [cambridge, us, ma, boston]
+        ),
+        "https://b.org/gtfs.zip": content("https://b.org/gtfs.zip", [boston, tokyo]),
+    }
+    document = json.loads(artifacts.places_document(feeds, NOW, contents))
+
+    assert document["attribution"]["places"].startswith("Places: Overture")
+    assert document["count"] == 5
+    assert document["places"] == [
+        {"k": "country", "n": "United States"},
+        {"k": "region", "n": "Massachusetts", "p": 0},
+        {"k": "locality", "n": "Boston", "p": 1},
+        {"k": "locality", "n": "Cambridge", "p": 1},
+        {"k": "locality", "n": "東京都", "e": "Tokyo"},
+    ]
+    by_name = {feed.name: feed.feed_id for feed in feeds}
+    assert document["feeds"] == {
+        by_name["Metro"]: [3, 0, 1, 2],
+        by_name["Other"]: [2, 4],
+    }
+
+
 def test_agencies_and_overlaps_reach_feeds_and_search():
     other = Source(
         source_id="md:mdb-9:static",

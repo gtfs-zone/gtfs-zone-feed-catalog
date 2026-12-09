@@ -40,6 +40,7 @@ def test_a_first_run_writes_every_artifact(store):
         "feeds.json",
         "status.json",
         "search.json",
+        "places.json",
         "summary.json",
         "source-stats.json",
     ):
@@ -58,6 +59,7 @@ def test_a_first_run_writes_every_artifact(store):
         "feeds.json",
         "status.json",
         "search.json",
+        "places.json",
         "summary.json",
         "source-stats.json",
         artifacts.SNAPSHOT_INDEX_KEY,

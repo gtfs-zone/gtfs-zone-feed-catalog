@@ -34,6 +34,7 @@ The published documents, all shaped in `artifacts.py`:
 | `sources.json` | The raw catalog rows, field-compatible with the old `atlas-feeds.json`; `feed_references` (what a realtime or Transitous row references), `skip_reason` (a row its catalog lists but does not use), `supersedes_ids` (Transitland: the onestop ids a feed replaces) and `redirects` (Mobility Database: the mdb ids that replace a feed) when set; `fields`, the catalog's own fields that describe the entry, as given under its names (each catalog asset's `FIELDS` lists them; never key or header values, contact emails, or fields that change with each dataset or are derived from it) |
 | `status.json` | Per-row check facts (code, error, latency, failures, since, never_up); also what a snapshot hashes |
 | `search.json` | `feeds.json` cut down, with short keys, to what a feed picker lists and searches: name, subtitle, alt names (rows', operators', agencies'), place, place tags (`pt`: the countries, regions and municipalities of the feed's stations, from `feed_contents`, minus the place's parts), state, `roleState`, URLs, auth, size, date, agency count (`ac`), overlaps (`ov`: `[feedId, kind]`), `sc` (`schedules`). What every app's picker and the sites landing page fetch |
+| `places.json` | Every division (Overture `division_area`: country, dependency, region, county, locality) a feed's stations are in, from `feed_contents`' `divisions` facts: `places`, one table sorted by kind, name and Overture id, each with kind `k`, name `n`, English name `e` and parent index `p` (left out when no feed is in the parent); `feeds`, feed id to its place indexes, most stop times first. No Overture ids (they more than double the compressed file). What a place search fetches on its first query |
 | `summary.json` | Counts by catalog, kind, state and country, for rows and under `feeds` for feeds |
 | `source-stats.json` | Per catalog (`catalogs`): `entries` (distinct catalog feed ids), `feeds`, `scheduleFeeds`, `onlyHere` (schedule feeds no other catalog lists), `fetch` (last fetch outcome per schedule URL, from `gtfs/index.json`), `facts` (content outcome per schedule URL), `bytes` and `distinctBytes` (stored bodies, per URL and per sha256), `countries`, and from `source_accounting`: `read`, `kept`, `excluded` (reason to count). `combinations` and `pairs` as `source_overlap` counts them. `listings`: every feed, realtime-only ones too, by the catalogs among its members, with `levels`, how many feeds stop at each: `realtime` (no schedule URL), `neverUp` (schedule never seen up), `notRead` (no content report), `readFailed`, `ended` (service end before the run's date), `current`. `duplication`: `feeds`, `multiEntry` (feeds built from more than one catalog entry), `byEvidence` (feeds where `url`, `sha256`, `cleanedHash` or `reference` evidence joins two entries; once per kind) and `entriesPerFeed`. Rendered in the feed-list mirror's README |
 | `manifest.json` | sha256 and size of every other artifact; written last |
@@ -43,8 +44,8 @@ The published documents, all shaped in `artifacts.py`:
 with a link; the Mobility Database catalog and Transitous' feed lists are CC0
 (Transitous is credited anyway); the NTD weblinks are a US government work,
 credited to the Federal Transit Administration. Feed contents
-are licensed by their publishers. `search.json` carries the same block plus
-`places`, the credit for its municipality tags (Overture Maps, from
+are licensed by their publishers. `search.json` and `places.json` carry the
+same block plus `places`, the credit for their place tags (Overture Maps, from
 OpenStreetMap, ODbL).
 
 ## History storage
