@@ -1,0 +1,23 @@
+# Local Postgres for check history and feed ids; make pull-db fills it from the
+# cluster. Port 5433, so it runs beside gtfs-zone-dev-stack's 5432. The major
+# version matches the cluster's, whose pg_dump output it restores.
+name: gtfs-zone-feed-catalog
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: feed_catalog
+      POSTGRES_PASSWORD: feed_catalog
+      POSTGRES_DB: feed_catalog
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U feed_catalog -d feed_catalog"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  db_data:

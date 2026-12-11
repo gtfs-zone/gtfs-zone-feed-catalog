@@ -11,9 +11,11 @@ mechanism. The other sensor, ``run_failure_alert``, only reports failed runs
 in every code location.
 
 With ``ZIPS_S3_ENDPOINT`` set, asset values live in the schedule bucket
-(``io_manager.StoreIOManager``), so any asset can be rerun after a rollout;
-without it, Dagster's default filesystem IO manager keeps them under
-``DAGSTER_HOME``.
+(``io_manager.StoreIOManager``), so any asset can be rerun after a rollout.
+Without it, as in a local run, they live under ``DAGSTER_HOME/storage``
+(``io_manager.LocalIOManager``, filled by ``make pull-state``), ``feed_fetch``
+and ``feed_facts`` fail rather than store an empty value, and the automation
+sensor starts stopped.
 """
 
 from dagster import (
@@ -30,10 +32,13 @@ from gtfs_zone_db_models.object_store import ObjectStore
 from gtfs_zone_feed_catalog import assets
 from gtfs_zone_feed_catalog.automation import load_assets
 from gtfs_zone_feed_catalog.failure_alert import run_failure_alert
-from gtfs_zone_feed_catalog.io_manager import StoreIOManager
+from gtfs_zone_feed_catalog.io_manager import LocalIOManager, StoreIOManager
 from gtfs_zone_feed_catalog.zips import ZipStoreSettings
 
 ALL_ASSETS = load_assets(assets)
+
+zip_settings = ZipStoreSettings()
+in_cluster = bool(zip_settings.s3_endpoint)
 
 daily_catalog = define_asset_job(
     "daily_catalog",
@@ -44,11 +49,14 @@ daily_catalog = define_asset_job(
 # Running by default, because the alternative is a toggle that exists only in
 # Dagster's database: a fresh deploy would come up with it off and nothing
 # anywhere would say so. This repo has been bitten by configuration that lives
-# only in a UI's database before.
+# only in a UI's database before. Stopped locally, so a dev server left up
+# does not crawl every catalog at 09:00.
 catalog_automation = AutomationConditionSensorDefinition(
     "catalog_automation",
     target=AssetSelection.all(),
-    default_status=DefaultSensorStatus.RUNNING,
+    default_status=(
+        DefaultSensorStatus.RUNNING if in_cluster else DefaultSensorStatus.STOPPED
+    ),
 )
 
 # Overture releases about monthly; a run with no new release writes nothing.
@@ -68,12 +76,11 @@ weekly_divisions_schedule = ScheduleDefinition(
     default_status=DefaultScheduleStatus.RUNNING,
 )
 
-zip_settings = ZipStoreSettings()
-resources = (
-    {"io_manager": StoreIOManager(ObjectStore(zip_settings))}
-    if zip_settings.s3_endpoint
-    else {}
-)
+resources = {
+    "io_manager": StoreIOManager(ObjectStore(zip_settings))
+    if in_cluster
+    else LocalIOManager()
+}
 
 defs = Definitions(
     assets=ALL_ASSETS,

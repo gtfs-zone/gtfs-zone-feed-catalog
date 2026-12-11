@@ -1,4 +1,5 @@
-"""Write the public artifacts to the Garage bucket.
+"""Write the public artifacts to the public bucket, or to a local directory
+without ``S3_ENDPOINT`` (``artifact_store``).
 
 The bucket is public and served over HTTP at data.gtfs.zone, so everything
 written here is world-readable by design. Nothing secret goes in, and no feed
@@ -21,11 +22,11 @@ from gtfs_zone_db_models.object_store import (
     ObjectNotFound,
     ObjectStore,
     ObjectStoreError,
-    get_object_store,
 )
 from gtfs_zone_feed_fetch.store import Stored
 
 from gtfs_zone_feed_catalog import artifacts
+from gtfs_zone_feed_catalog.artifact_store import artifact_store
 from gtfs_zone_feed_catalog.assets.check_history import SourceStatus
 from gtfs_zone_feed_catalog.assets.feed_contents import FeedContent
 from gtfs_zone_feed_catalog.assets.feeds import Feed, load_moved
@@ -209,7 +210,7 @@ def published_artifacts(
     feed_contents: dict[str, FeedContent],
     source_accounting: dict[str, Accounting],
 ) -> None:
-    store = get_object_store()
+    store = artifact_store()
     metadata = publish(
         store,
         sources,
