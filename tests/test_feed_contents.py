@@ -17,7 +17,11 @@ from gtfs_zone_feed_catalog.assets.feed_contents import (
 )
 from gtfs_zone_feed_catalog.assets.feeds import build_feeds
 from gtfs_zone_feed_catalog.catalog import Place, Source
-from gtfs_zone_feed_catalog.history.models import EndpointContentState, EndpointRecord
+from gtfs_zone_feed_catalog.history.models import (
+    EndpointContent,
+    EndpointContentState,
+    EndpointRecord,
+)
 from gtfs_zone_feed_catalog.settings import settings
 
 BASE = "https://sites.example/"
@@ -113,6 +117,19 @@ def test_recording_writes_a_state_row_per_outcome_change(session_factory):
             select(EndpointContentState.outcome).order_by(EndpointContentState.id)
         ).all()
     assert states == ["not_zip", "ok"]
+
+
+def test_a_rerun_on_the_same_contents_records_nothing_new(session_factory):
+    _endpoint(session_factory, URL)
+    contents = {URL: parse_entry(BAD)}
+
+    first = record(contents, NOW)
+    second = record(contents, NOW)
+
+    assert first == second
+    with session_factory() as session:
+        assert len(session.scalars(select(EndpointContentState)).all()) == 1
+        assert len(session.scalars(select(EndpointContent)).all()) == 1
 
 
 @respx.mock

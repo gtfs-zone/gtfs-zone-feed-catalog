@@ -1,6 +1,8 @@
 """The fold into one answer per source, and the one-row-per-change storage."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from itertools import count
 
 from sqlalchemy import select
 
@@ -47,7 +49,13 @@ def rt_row(source_id: str = "tl:f-a:rt", **urls: str) -> Source:
     )
 
 
+_days = count(1)
+
+
 def run(rows: list[Source], results: dict[str, CheckResult]):
+    """One daily run: its checks are a day newer than the previous run's."""
+    day = NOW + timedelta(days=next(_days))
+    results = {key: replace(r, checked_at=day) for key, r in results.items()}
     return record(rows, fold(rows, results), results, NOW)
 
 
@@ -95,6 +103,20 @@ def test_a_state_change_writes_one_row_and_a_steady_state_writes_none(session_fa
         assert states[0].url == VP
         assert len(session.scalars(select(CheckRun)).all()) == 2
         assert session.get(EndpointRecord, VP).consecutive_failures == 0
+
+
+def test_a_rerun_on_the_same_checks_records_nothing_new(session_factory):
+    row = rt_row(vehicles=VP)
+    down = {VP: result(VP, ok=False, status=503, sha256="ab" * 64)}
+
+    record([row], fold([row], down), down, NOW)
+    record([row], fold([row], down), down, NOW)
+
+    with session_factory() as session:
+        assert len(session.scalars(select(CheckRun)).all()) == 1
+        assert len(session.scalars(select(EndpointState)).all()) == 1
+        assert len(session.scalars(select(EndpointVersion)).all()) == 1
+        assert session.get(EndpointRecord, VP).consecutive_failures == 1
 
 
 def test_a_sha256_change_writes_one_version_row(session_factory):

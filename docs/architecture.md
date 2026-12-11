@@ -24,6 +24,27 @@ order:
 | `published_artifacts` | Write the JSON artifacts and dated snapshots to the public bucket, then `index.html` from a listing of it; reads `gtfs/index.json` for `source-stats.json` |
 | `divisions` | Own weekly job (`weekly_divisions`, a heavy run): when Overture has a release newer than the stored one, build the division file (`gtfs_zone_feed_fetch.divisions.build`) into the schedule bucket for the place tags of `feed_facts` |
 
+## Runs
+
+Declarative automation chains the assets (`automation.py`); the
+`catalog_automation` sensor evaluates them and runs by default.
+
+- The four catalog assets: `on_cron("0 9 * * *")` (UTC).
+- Every other asset but `divisions`: `eager()`, so a materialization by hand
+  flows downstream in the same run, like the 09:00 one.
+- The assets after `feed_facts` (`feed_contents`, `feeds`, `source_overlap`,
+  `history_retention`, `published_artifacts`): also `code_version_changed()`,
+  so a rollout that changes one reruns it and what is downstream of it.
+  `feed_fetch`, `endpoint_checks` and `feed_facts` never rerun for a code
+  change.
+- An asset's code version is the sha256 of its module's source. A change to
+  a module it imports (`artifacts.py`) does not count: materialize by hand.
+- `daily_catalog` is a job over every asset but `divisions`, to run
+  everything from the UI; `weekly_divisions` runs `divisions` on Mondays.
+- A rerun on the same input records nothing new: `check_history` skips a
+  check whose `checked_at` is not newer than the endpoint's `last_checked`,
+  and `feed_contents` writes a state row only on an outcome change.
+
 ## Artifacts
 
 The published documents, all shaped in `artifacts.py`:
