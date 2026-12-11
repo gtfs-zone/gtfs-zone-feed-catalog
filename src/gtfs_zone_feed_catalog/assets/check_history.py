@@ -200,15 +200,32 @@ def record(
     }
 
     with session_factory() as session, session.begin():
-        run = CheckRun(
-            started_at=started_at,
-            finished_at=now,
-            sources_total=len(rows),
-            endpoints_checked=len(checked),
-            endpoints_ok=sum(1 for r in checked.values() if r.ok),
-        )
-        session.add(run)
-        session.flush()
+        endpoints = {
+            endpoint.url: endpoint
+            for endpoint in session.scalars(select(EndpointRecord)).all()
+        }
+        # A check already recorded is not applied twice, so a rerun on the
+        # same checks writes no run, no state row and no extra failure.
+        fresh = {
+            key: result
+            for key, result in checked.items()
+            if (endpoint := endpoints.get(key)) is None
+            or endpoint.last_checked is None
+            or not result.checked_at
+            or result.checked_at > _aware(endpoint.last_checked)
+        }
+        run_id = None
+        if fresh:
+            run = CheckRun(
+                started_at=started_at,
+                finished_at=now,
+                sources_total=len(rows),
+                endpoints_checked=len(checked),
+                endpoints_ok=sum(1 for r in checked.values() if r.ok),
+            )
+            session.add(run)
+            session.flush()
+            run_id = run.id
 
         existing = {
             record.source_id: record
@@ -234,10 +251,6 @@ def record(
             if source_id not in seen:
                 current.present = False
 
-        endpoints = {
-            endpoint.url: endpoint
-            for endpoint in session.scalars(select(EndpointRecord)).all()
-        }
         # When each URL last changed state, for the "up since" a UI shows.
         since_by_url = {
             url: _aware(changed_at)
@@ -263,13 +276,13 @@ def record(
                 session.add(endpoint)
                 endpoints[key] = endpoint
             endpoint.last_seen = now
-            result = checked.get(key)
+            result = fresh.get(key)
             if result is not None and result.sha256 not in ("", endpoint.sha256):
                 endpoint.sha256 = result.sha256
                 session.add(
                     EndpointVersion(
                         url=key,
-                        check_run_id=run.id,
+                        check_run_id=run_id,
                         sha256=result.sha256,
                         size=result.content_length,
                         changed_at=now,
@@ -279,7 +292,7 @@ def record(
                 session.add(
                     EndpointState(
                         url=key,
-                        check_run_id=run.id,
+                        check_run_id=run_id,
                         state=endpoint.state,
                         changed_at=now,
                         status_code=result.status_code,
