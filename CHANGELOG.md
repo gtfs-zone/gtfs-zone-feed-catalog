@@ -1,3 +1,13 @@
+## v0.29.0 (2026-12-11)
+
+### Feat
+
+- chain the catalog assets with declarative automation
+
+### Fix
+
+- record nothing new when check_history reruns on the same checks
+
 ## v0.28.0 (2026-12-11)
 
 ### Feat
