@@ -10,6 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import shapely
+from gtfs_zone_db_models.object_store import ObjectStoreError
 from gtfs_zone_feed_fetch.divisions import FIELDS, Division
 from gtfs_zone_feed_fetch.facts import FACTS_VERSION
 from gtfs_zone_feed_fetch.fingerprint import from_parquet
@@ -309,3 +310,17 @@ def test_overlap_candidates():
         "f": facts_worker.facts_doc("memory", "MemoryError"),
     }
     assert module.overlap_candidates(docs) == {"a", "b"}
+
+
+def test_a_bucket_error_fails_the_asset(monkeypatch):
+    class Broken:
+        def __init__(self, _settings):
+            pass
+
+        def get(self, key):
+            raise ObjectStoreError(f"get {key!r} failed")
+
+    monkeypatch.setenv("ZIPS_S3_ENDPOINT", "http://garage.example")
+    monkeypatch.setattr(module, "ObjectStore", Broken)
+    with pytest.raises(ObjectStoreError):
+        module.feed_facts()
