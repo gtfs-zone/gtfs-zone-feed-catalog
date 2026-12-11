@@ -11,6 +11,8 @@ in Postgres, and publishes JSON artifacts to a Garage bucket served at
 ```bash
 uv run dagster dev            # run the pipeline locally, UI on :3000
 uv run alembic upgrade head   # migrate the history tables (needs DATABASE_URL)
+make pull-db                  # the cluster's history tables into a local Postgres
+make pull-state               # the cluster's asset values into DAGSTER_HOME
 ```
 
 ## Architecture
@@ -40,6 +42,10 @@ grouping and env vars are in [docs/architecture.md](docs/architecture.md).
 - **Retention is load-bearing**: one 40Gi Garage volume holds every snapshot
   and the latest body of every schedule (`feed_fetch`, private `gtfs-zips`
   bucket, about 15.5 GB). Schedule bodies never go in the public bucket.
+- **Local runs start from the cluster's state** (`make pull-db`,
+  `make pull-state`) and never write to a live bucket: without `S3_ENDPOINT`
+  artifacts go to `ARTIFACTS_DIR`; without `ZIPS_S3_ENDPOINT` `feed_fetch`
+  and `feed_facts` fail. See [Local runs](docs/architecture.md#local-runs).
 - `DAGSTER_HOME` must be a directory the image owns (`/app/dagster_home`); the
   process runs as `bridge` and `/app` is root-owned.
 - The Mobility Database refresh token lives in `.env` and the cluster's

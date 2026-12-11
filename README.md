@@ -40,8 +40,10 @@ Without `DATABASE_URL` the run still works and still publishes; it just keeps no
 history. Without `MOBILITY_DB_REFRESH_TOKEN` it runs on Transitland, the NTD
 and Transitous alone. Neither is an error, so a first local run needs neither.
 
-Trigger the first run from the Dagster UI (the `daily_catalog` job) rather than
-waiting for the 09:00 UTC cron.
+Locally `feed_fetch` and `feed_facts` fail (the schedule zips stay in the
+cluster), and the automation sensor starts stopped. To work on anything after
+them, start from the cluster's state: see "Trying a change on the cluster's
+state" in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Migrations
 

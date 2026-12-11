@@ -103,5 +103,9 @@ class Settings(BaseSettings):
     # different buckets by accident. The schedule store is the same settings
     # class under a ZIPS_ prefix: see zips.ZipStoreSettings.
 
+    # Where published_artifacts writes when S3_ENDPOINT is unset, as a local
+    # run does: a directory, relative to the working directory or absolute.
+    artifacts_dir: str = "local-artifacts"
+
 
 settings = Settings()

@@ -115,6 +115,36 @@ Pushing a version tag triggers `.github/workflows/build.yml`, which builds the i
 4. Push your branch and create a pull request
 5. After merge to `main`, run `cz bump` for releases when ready
 
+## Trying a change on the cluster's state
+
+A change to `feeds`, `feed_contents` or an artifact can be run locally on the
+cluster's last values in minutes, without downloading a schedule. Once:
+
+1. `make env`, then in `.env` set `DAGSTER_HOME` to an absolute path (this
+   checkout's `dagster_home/` is gitignored) and `PULL_S3_ACCESS_KEY` /
+   `PULL_S3_SECRET_KEY` to the read-only key on the schedule bucket. Leave
+   `S3_ENDPOINT` and `ZIPS_S3_ENDPOINT` blank.
+2. `make pull-db`: the cluster's feed ids and history into a local Postgres
+   (`compose.yaml`, port 5433), migrated to this checkout.
+3. `make pull-state`: the cluster's asset values into `DAGSTER_HOME/storage`.
+   It prints the deployed version; a value whose dataclass changed since then
+   fails to load until its upstream is materialized locally.
+
+Then, after each change, run the changed asset and everything downstream of
+it:
+
+```bash
+uv run dagster asset materialize -m gtfs_zone_feed_catalog.definitions --select 'feeds*'
+ls local-artifacts/
+```
+
+`--select 'feed_contents*'` starts one step earlier, `--select
+published_artifacts` reruns only the artifacts. The artifacts land in
+`ARTIFACTS_DIR` (`local-artifacts/`), never in a bucket; compare them with
+`https://data.gtfs.zone/`. `feed_fetch` and `feed_facts` fail locally: they
+need the schedule zips, which stay in the cluster. `make pull-db` again resets
+the local database.
+
 ## Changing gtfs-zone-db-models
 
 The ORM models and Alembic migrations live in [gtfs-zone-db-models](https://github.com/gtfs-zone/gtfs-zone-db-models) and are not edited here. A schema change is:

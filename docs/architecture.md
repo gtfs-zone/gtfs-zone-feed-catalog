@@ -45,6 +45,29 @@ Declarative automation chains the assets (`automation.py`); the
   check whose `checked_at` is not newer than the endpoint's `last_checked`,
   and `feed_contents` writes a state row only on an outcome change.
 
+## Local runs
+
+A local run starts from the cluster's state rather than from scratch:
+
+- `make pull-db`: `pg_dump` of this repo's tables (`history.models` and
+  `alembic_version_feed_catalog`) from the cluster's Postgres primary over
+  `ssh` and `kubectl exec`, restored into the `compose.yaml` container
+  (port 5433) in one transaction, then `alembic upgrade head`.
+- `make pull-state`: every `dagster/<asset>.pickle` in the schedule bucket
+  copied as is to `DAGSTER_HOME/storage/<asset>`, where Dagster's
+  filesystem IO manager reads it. Read with a read-only key (`PULL_S3_*`);
+  without `PULL_S3_ENDPOINT`, over an `ssh` tunnel and `kubectl
+  port-forward` to Garage. It prints the deployed version: a value whose
+  dataclass changed since then fails to load until its upstream is
+  materialized locally.
+- Without `ZIPS_S3_ENDPOINT`, `io_manager.LocalIOManager` keeps asset values
+  under `DAGSTER_HOME/storage` and fails `feed_fetch` and `feed_facts`
+  rather than store their empty value over a pulled one: the zips stay in
+  the cluster. The automation sensor starts stopped.
+- Without `S3_ENDPOINT`, `published_artifacts` writes to `ARTIFACTS_DIR`
+  (`artifact_store.py`), never to a bucket. `source-stats.json` then has no
+  fetch stats, and `feeds` matches overlaps by agency name only.
+
 ## Artifacts
 
 The published documents, all shaped in `artifacts.py`:
@@ -97,7 +120,7 @@ bucket (`ZIPS_S3_*`, default `gtfs-zips`), not the public one:
 | `gtfs/<sha256>.body` | A body that is not a zip (HTML, JSON, ...), when at most `FETCH_BODY_MAX_BYTES` |
 | `gtfs/<sha256>.facts.json` | `feed_facts`' scan of that zip: `version` (`FACTS_VERSION`), `outcome` (`ok`, `not_zip`, `missing_files`, `parse_error`, `memory`), `detail`, `facts` (the content report's facts; empty unless ok) |
 | `gtfs/<sha256>.fingerprint.parquet` | `feed_facts`' agency fingerprints of that zip, when its facts are ok (`gtfs_zone_feed_fetch.fingerprint`): a row per agency with `agency_id`, `name`, sorted `cells` and aligned `edge_from` / `edge_to` on the 150 m grid; `version` (`FINGERPRINT_VERSION`), `cell_metres` and `reappearances` in the file metadata |
-| `dagster/<asset>.pickle` | The last value of each asset, read by the next run's downstream steps (`io_manager.StoreIOManager`); without `ZIPS_S3_ENDPOINT`, Dagster's filesystem IO manager under `DAGSTER_HOME` instead |
+| `dagster/<asset>.pickle` | The last value of each asset, read by the next run's downstream steps (`io_manager.StoreIOManager`); without `ZIPS_S3_ENDPOINT`, `io_manager.LocalIOManager` under `DAGSTER_HOME/storage` instead, where `make pull-state` copies these |
 | `divisions/divisions.parquet` | The `divisions` asset's file: Overture `division_area` countries, dependencies, regions, counties and localities, one kind per row group, each kind Hilbert-sorted, copied by `feed_facts` for its scans |
 | `divisions/release.txt` | The Overture release that file was built from, written after it |
 | `localities/localities.parquet` | The locality file an earlier `localities` asset wrote, no longer updated, read by timetable-sites over S3 |
@@ -225,5 +248,8 @@ not hidden.
 | `GATUS_URL` | Gatus base URL; after a successful publish the run pushes a heartbeat there. Blank skips it |
 | `GATUS_ENDPOINT_KEY` | Gatus external endpoint key (default `data_catalog-publish`) |
 | `GATUS_TOKEN` | Bearer token for that external endpoint |
-| `S3_ENDPOINT` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` `S3_REGION` | Public artifact bucket; read by `gtfs_zone_db_models.object_store`, not by this repo's `Settings` |
-| `ZIPS_S3_ENDPOINT` `ZIPS_S3_BUCKET` `ZIPS_S3_ACCESS_KEY` `ZIPS_S3_SECRET_KEY` `ZIPS_S3_REGION` | Private schedule bucket (default `gtfs-zips`); blank endpoint skips `feed_fetch` and `feed_facts`, and `feeds` matches overlaps by agency name only |
+| `S3_ENDPOINT` `S3_BUCKET` `S3_ACCESS_KEY` `S3_SECRET_KEY` `S3_REGION` | Public artifact bucket; read by `gtfs_zone_db_models.object_store`, not by this repo's `Settings`; blank endpoint writes to `ARTIFACTS_DIR` |
+| `ARTIFACTS_DIR` | Where `published_artifacts` writes without `S3_ENDPOINT` (default `local-artifacts`) |
+| `ZIPS_S3_ENDPOINT` `ZIPS_S3_BUCKET` `ZIPS_S3_ACCESS_KEY` `ZIPS_S3_SECRET_KEY` `ZIPS_S3_REGION` | Private schedule bucket (default `gtfs-zips`); blank endpoint is a local run (see [Local runs](#local-runs)): `feed_fetch` and `feed_facts` fail, and `feeds` matches overlaps by agency name only |
+| `PULL_S3_ENDPOINT` `PULL_S3_BUCKET` `PULL_S3_ACCESS_KEY` `PULL_S3_SECRET_KEY` `PULL_S3_REGION` | Read-only key on the schedule bucket for `make pull-state`, in the local `.env` only; blank endpoint tunnels to the cluster's Garage |
+| `CLUSTER_SSH` `CLUSTER_KUBECONFIG` `CLUSTER_NAMESPACE` | Where `make pull-state` and `make pull-db` reach the cluster (default `kcfam`, `/etc/rancher/k3s/k3s.yaml`, `gtfs`) |
