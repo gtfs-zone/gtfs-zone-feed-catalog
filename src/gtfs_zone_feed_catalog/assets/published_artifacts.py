@@ -5,14 +5,17 @@ written here is world-readable by design. Nothing secret goes in, and no feed
 bodies are stored - only what a catalog already publishes plus whether it
 answered.
 
-``manifest.json`` is written last, on purpose: it is what a consumer polls, so
-it must never advertise a hash for a file that is not up yet.
+``manifest.json`` is written after every artifact: it is what a consumer polls,
+so it must never advertise a hash for a file that is not up yet. ``index.html``
+follows it, built from a listing of the whole bucket, so it also shows objects
+other writers put there.
 """
 
 import json
 import logging
 from datetime import datetime
 
+import obstore
 from dagster import AssetExecutionContext, asset
 from gtfs_zone_db_models.object_store import (
     ObjectNotFound,
@@ -41,6 +44,23 @@ def _read_index(store: ObjectStore) -> list[dict]:
         return json.loads(store.get(artifacts.SNAPSHOT_INDEX_KEY)).get("snapshots", [])
     except ObjectNotFound:
         return []
+
+
+def write_index(store: ObjectStore, generated_at: datetime) -> int:
+    """List the bucket and write index.html from it; return the object count."""
+    objects = [
+        artifacts.BucketObject(meta["path"], int(meta["size"]), meta["last_modified"])
+        for batch in obstore.list(store.store)
+        for meta in batch
+        if meta["path"] != artifacts.INDEX_KEY
+    ]
+    store.put(
+        artifacts.INDEX_KEY,
+        artifacts.index_document(objects, generated_at),
+        content_type=artifacts.INDEX_CONTENT_TYPE,
+        cache_control=artifacts.ARTIFACT_CACHE_CONTROL,
+    )
+    return len(objects)
 
 
 def publish(
@@ -137,8 +157,8 @@ def publish(
         cache_control=artifacts.ARTIFACT_CACHE_CONTROL,
     )
 
-    # Last, on purpose: the manifest is what a consumer polls, so it must never
-    # advertise a hash for a file that is not up yet.
+    # After every artifact: the manifest is what a consumer polls, so it must
+    # never advertise a hash for a file that is not up yet.
     manifest = artifacts.manifest_document(
         documents | {artifacts.SNAPSHOT_INDEX_KEY: index_body}, generated_at, run_id
     )
@@ -148,6 +168,7 @@ def publish(
         content_type=artifacts.ARTIFACT_CONTENT_TYPE,
         cache_control=artifacts.ARTIFACT_CACHE_CONTROL,
     )
+    indexed = write_index(store, generated_at)
 
     return {
         "sources": len(sources),
@@ -156,6 +177,7 @@ def publish(
         "snapshots_pruned": len(dropped),
         "snapshot_written": int(wrote_snapshot),
         "bytes": sum(len(body) for body in documents.values()),
+        "indexed": indexed,
     }
 
 
@@ -173,8 +195,8 @@ def read_fetched() -> dict[str, Stored]:
 
 @asset(
     description=(
-        "sources, feeds, search, places, status, summary, source stats, snapshot and "
-        "manifest"
+        "sources, feeds, search, places, status, summary, source stats, snapshot, "
+        "manifest and bucket index"
     ),
     # Ordering only: source-stats.json reads the index feed_fetch writes.
     deps=["feed_fetch"],
