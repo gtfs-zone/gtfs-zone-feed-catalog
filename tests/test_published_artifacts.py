@@ -128,3 +128,31 @@ def test_snapshot_retention_deletes_the_objects_it_drops(store, monkeypatch):
         - {artifacts.SNAPSHOT_INDEX_KEY}
         == kept
     )
+
+
+def test_the_index_lists_every_object_in_the_bucket_but_itself(store):
+    store.put("screenshots/editor/a b.png", b"png", content_type="image/png")
+    publish(store, ROWS, FEEDS, UP, "run-1", DAY_ONE)
+
+    attributes = obstore.get(store.store, artifacts.INDEX_KEY).attributes
+    assert attributes["Content-Type"] == artifacts.INDEX_CONTENT_TYPE
+    page = store.get(artifacts.INDEX_KEY).decode()
+    keys = [meta["path"] for meta in obstore.list(store.store).collect()]
+    for key in keys:
+        if key == artifacts.INDEX_KEY:
+            continue
+        assert f">{key}</a>" in page, key
+    assert 'href="manifest.json"' in page
+    assert 'href="snapshots/2026-09-20.json.gz"' in page
+    assert 'href="screenshots/editor/a%20b.png"' in page
+    assert "<h2>screenshots/</h2>" in page
+    assert ">index.html</a>" not in page
+    assert f"{len(keys) - 1} files" in page
+
+
+def test_the_index_escapes_object_names():
+    obj = artifacts.BucketObject("<x>&.json", 3, DAY_ONE)
+    page = artifacts.index_document([obj], DAY_ONE).decode()
+
+    assert 'href="%3Cx%3E%26.json"' in page
+    assert ">&lt;x&gt;&amp;.json</a>" in page

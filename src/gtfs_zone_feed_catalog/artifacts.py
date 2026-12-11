@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import html
 import json
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
+from urllib.parse import quote
 
 from gtfs_zone_feed_fetch.divisions import ATTRIBUTION as DIVISIONS_ATTRIBUTION
 from gtfs_zone_feed_fetch.divisions import KINDS as DIVISION_KINDS
@@ -50,6 +52,8 @@ if TYPE_CHECKING:
     from gtfs_zone_feed_catalog.assets.source_accounting import Accounting
 
 ARTIFACT_CONTENT_TYPE = "application/json"
+INDEX_KEY = "index.html"
+INDEX_CONTENT_TYPE = "text/html; charset=utf-8"
 SNAPSHOT_CONTENT_TYPE = "application/gzip"
 # Sent with every published object. Bounds how long the CDN and browsers keep
 # serving a file after a run replaces it; conditional requests make an expired
@@ -855,6 +859,42 @@ def manifest_document(
             },
         }
     )
+
+
+class BucketObject(NamedTuple):
+    key: str
+    bytes: int
+    last_modified: datetime
+
+
+def index_document(objects: list[BucketObject], generated_at: datetime) -> bytes:
+    """Plain HTML listing every object, grouped by top-level folder."""
+    groups: dict[str, list[BucketObject]] = {}
+    for obj in sorted(objects, key=lambda o: o.key):
+        folder = obj.key.split("/", 1)[0] + "/" if "/" in obj.key else ""
+        groups.setdefault(folder, []).append(obj)
+
+    lines = [
+        "<!doctype html>",
+        '<meta charset="utf-8">',
+        "<title>data.gtfs.zone</title>",
+        "<h1>data.gtfs.zone</h1>",
+        f"<p>Generated {generated_at.isoformat()}. {len(objects)} files, "
+        f"{sum(o.bytes for o in objects)} bytes.</p>",
+    ]
+    for folder, members in sorted(groups.items()):
+        lines.append(f"<h2>{html.escape(folder or '/')}</h2>")
+        lines.append("<table>")
+        lines.append("<tr><th>File</th><th>Bytes</th><th>Modified</th></tr>")
+        for obj in members:
+            href = html.escape(quote(obj.key))
+            lines.append(
+                f'<tr><td><a href="{href}">{html.escape(obj.key)}</a></td>'
+                f"<td>{obj.bytes}</td>"
+                f"<td>{obj.last_modified.astimezone(UTC).isoformat()}</td></tr>"
+            )
+        lines.append("</table>")
+    return ("\n".join(lines) + "\n").encode()
 
 
 def utcnow() -> datetime:

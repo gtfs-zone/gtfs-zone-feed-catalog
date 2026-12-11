@@ -21,7 +21,7 @@ order:
 | `feeds` | Group rows into logical feeds (one per transit system) with persisted, sticky ids; agencies and overlaps per feed (shared agencies confirmed by fingerprint edges); metadata: cleaned-hash joins, overlap counts (`overlaps_scored`) and every rename against the stored name |
 | `source_overlap` | Feeds with a schedule by catalog combination, and per catalog pair the feeds, schedule URLs and bodies (sha256) both list; metadata in the Dagster UI only |
 | `history_retention` | Delete old `endpoint_state`, `endpoint_content_state` and `endpoint_version` rows, and absent sources, endpoints and feeds, past their window |
-| `published_artifacts` | Write the JSON artifacts and dated snapshots to the public bucket; reads `gtfs/index.json` for `source-stats.json` |
+| `published_artifacts` | Write the JSON artifacts and dated snapshots to the public bucket, then `index.html` from a listing of it; reads `gtfs/index.json` for `source-stats.json` |
 | `divisions` | Own weekly job (`weekly_divisions`, a heavy run): when Overture has a release newer than the stored one, build the division file (`gtfs_zone_feed_fetch.divisions.build`) into the schedule bucket for the place tags of `feed_facts` |
 
 ## Artifacts
@@ -37,7 +37,8 @@ The published documents, all shaped in `artifacts.py`:
 | `places.json` | Every division (Overture `division_area`: country, dependency, region, county, locality) a feed's stations are in, from `feed_contents`' `divisions` facts: `places`, one table sorted by kind, name and Overture id, each with kind `k`, name `n`, English name `e` and parent index `p` (left out when no feed is in the parent); `feeds`, feed id to its place indexes, most stop times first. No Overture ids (they more than double the compressed file). What a place search fetches on its first query |
 | `summary.json` | Counts by catalog, kind, state and country, for rows and under `feeds` for feeds |
 | `source-stats.json` | Per catalog (`catalogs`): `entries` (distinct catalog feed ids), `feeds`, `scheduleFeeds`, `onlyHere` (schedule feeds no other catalog lists), `fetch` (last fetch outcome per schedule URL, from `gtfs/index.json`), `facts` (content outcome per schedule URL), `bytes` and `distinctBytes` (stored bodies, per URL and per sha256), `countries`, and from `source_accounting`: `read`, `kept`, `excluded` (reason to count). `combinations` and `pairs` as `source_overlap` counts them. `listings`: every feed, realtime-only ones too, by the catalogs among its members, with `levels`, how many feeds stop at each: `realtime` (no schedule URL), `neverUp` (schedule never seen up), `notRead` (no content report), `readFailed`, `ended` (service end before the run's date), `current`. `duplication`: `feeds`, `multiEntry` (feeds built from more than one catalog entry), `byEvidence` (feeds where `url`, `sha256`, `cleanedHash` or `reference` evidence joins two entries; once per kind) and `entriesPerFeed`. Rendered in the feed-list mirror's README |
-| `manifest.json` | sha256 and size of every other artifact; written last |
+| `manifest.json` | sha256 and size of every other artifact; written after them |
+| `index.html` | Every object in the bucket (screenshots and snapshots included, itself excluded), grouped by top-level folder, with a link, size in bytes and last-modified time; plain HTML, no script; written last, from a listing of the bucket, and served at `/` |
 
 `sources.json`, `feeds.json` and `manifest.json` carry a top-level `attribution`
 (`artifacts.ATTRIBUTION`): Transitland Atlas is CC-BY 4.0 and must be credited
