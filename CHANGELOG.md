@@ -1,3 +1,14 @@
+## v0.30.0 (2026-12-12)
+
+### Feat
+
+- start local runs from the cluster's state
+
+### Fix
+
+- fail feed_fetch and feed_facts when ZIPS_S3_ENDPOINT is unset
+- hold eager assets until every dependency has updated since the cron
+
 ## v0.29.0 (2026-12-11)
 
 ### Feat
