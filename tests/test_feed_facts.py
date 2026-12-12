@@ -324,3 +324,9 @@ def test_a_bucket_error_fails_the_asset(monkeypatch):
     monkeypatch.setattr(module, "ObjectStore", Broken)
     with pytest.raises(ObjectStoreError):
         module.feed_facts()
+
+
+def test_an_unset_bucket_endpoint_fails_the_asset(monkeypatch):
+    monkeypatch.setenv("ZIPS_S3_ENDPOINT", "")
+    with pytest.raises(RuntimeError, match="ZIPS_S3_ENDPOINT"):
+        module.feed_facts()

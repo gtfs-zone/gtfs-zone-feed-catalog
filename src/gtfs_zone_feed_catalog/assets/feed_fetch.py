@@ -20,8 +20,8 @@ The response is also that URL's check: ``endpoint_checks`` does not request a
 URL fetched here again. A body over ``fetch_max_bytes`` is abandoned after the
 headers, which then answer the check as a ranged GET would.
 
-Without ``ZIPS_S3_ENDPOINT`` nothing is fetched and ``endpoint_checks`` checks
-every URL as before. With it, a bucket error fails the asset.
+Without ``ZIPS_S3_ENDPOINT``, or on a bucket error, the asset fails rather
+than give downstream assets an empty value.
 """
 
 import asyncio
@@ -445,6 +445,5 @@ def feed_fetch(
 ) -> dict[str, CheckResult]:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
-        log.warning("ZIPS_S3_ENDPOINT is unset; no schedules fetched")
-        return {}
+        raise RuntimeError("ZIPS_S3_ENDPOINT is unset; feed_fetch needs the bucket")
     return fetch(ObjectStore(zip_settings), sources, config.limit)

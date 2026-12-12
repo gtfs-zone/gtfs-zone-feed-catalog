@@ -13,7 +13,7 @@ from gtfs_zone_feed_catalog.assets.endpoint_checks import (
     endpoint_checks,
     result_key,
 )
-from gtfs_zone_feed_catalog.assets.feed_fetch import fetch
+from gtfs_zone_feed_catalog.assets.feed_fetch import FeedFetchConfig, feed_fetch, fetch
 from gtfs_zone_feed_catalog.catalog import Source
 from gtfs_zone_feed_catalog.settings import settings
 from gtfs_zone_feed_catalog.zips import read_index
@@ -297,3 +297,9 @@ def test_a_failed_upload_loses_that_body_not_the_run(store, monkeypatch):
     entry = read_index(store)[result_key(A)]
     assert entry.sha256 == sha(ZIP)
     assert entry.key == ""
+
+
+def test_an_unset_bucket_endpoint_fails_the_asset(monkeypatch):
+    monkeypatch.setenv("ZIPS_S3_ENDPOINT", "")
+    with pytest.raises(RuntimeError, match="ZIPS_S3_ENDPOINT"):
+        feed_fetch(config=FeedFetchConfig(), sources=[])

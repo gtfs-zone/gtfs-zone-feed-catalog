@@ -257,6 +257,5 @@ def facts(store: ObjectStore) -> dict[str, FeedContent]:
 def feed_facts() -> dict[str, FeedContent]:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
-        log.warning("ZIPS_S3_ENDPOINT is unset; no facts")
-        return {}
+        raise RuntimeError("ZIPS_S3_ENDPOINT is unset; feed_facts needs the bucket")
     return facts(ObjectStore(zip_settings))
