@@ -1,3 +1,9 @@
+## v0.30.1 (2026-12-13)
+
+### Fix
+
+- read each schedule upload back and delete it when its sha256 differs
+
 ## v0.30.0 (2026-12-12)
 
 ### Feat
