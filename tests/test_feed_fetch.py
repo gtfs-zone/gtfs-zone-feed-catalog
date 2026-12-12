@@ -299,6 +299,25 @@ def test_a_failed_upload_loses_that_body_not_the_run(store, monkeypatch):
     assert entry.key == ""
 
 
+@respx.mock
+def test_an_upload_that_reads_back_wrong_is_deleted(store, monkeypatch):
+    async def corrupted(*_args, **_kwargs):
+        return sha(b"something else")
+
+    monkeypatch.setattr(
+        "gtfs_zone_feed_catalog.assets.feed_fetch.stored_sha256", corrupted
+    )
+    respx.get(A).respond(200, content=ZIP)
+
+    check = fetch(store, [static("a", A)])[result_key(A)]
+
+    assert check.ok
+    assert objects(store) == set()
+    entry = read_index(store)[result_key(A)]
+    assert entry.sha256 == sha(ZIP)
+    assert entry.key == ""
+
+
 def test_an_unset_bucket_endpoint_fails_the_asset(monkeypatch):
     monkeypatch.setenv("ZIPS_S3_ENDPOINT", "")
     with pytest.raises(RuntimeError, match="ZIPS_S3_ENDPOINT"):

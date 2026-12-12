@@ -134,7 +134,9 @@ bucket (`ZIPS_S3_*`, default `gtfs-zips`), not the public one:
 
 The request is a conditional GET with the stored body's validators; a 304 or a
 failure keeps the stored body. A body over `FETCH_MAX_BYTES` is abandoned after
-the headers and nothing is stored for it. The index is written after the
+the headers and nothing is stored for it. Each upload is read back; one whose
+bytes do not hash to its sha256 is deleted, and the next run downloads it
+again without validators. The index is written after the
 uploads, then every object under `gtfs/` it does not reference is deleted: only the latest
 body per URL is kept, and a URL no catalog lists loses its object. A facts
 document lives as long as its zip. The layout is `gtfs_zone_feed_fetch.store`,

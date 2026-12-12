@@ -6,7 +6,9 @@ a pause between them, and the same User-Agent. The validators sent are the ones
 the last download returned, so an unchanged schedule costs a 304.
 
 A body is streamed to a temp file, hashed on the way and uploaded to the
-private schedule bucket as ``gtfs/<sha256>.zip``, once per distinct sha256. A
+private schedule bucket as ``gtfs/<sha256>.zip``, once per distinct sha256,
+then read back: an upload whose stored bytes do not hash to that sha256 is
+deleted and counts as failed, so the next run downloads it again. A
 body that is not a zip (an HTML error page, a JSON answer) is kept as
 ``gtfs/<sha256>.body`` when small. ``gtfs/index.json`` maps each normalized URL
 to its stored object and validators; it is written after the uploads and before
@@ -180,17 +182,39 @@ async def download(
         await response.aclose()
 
 
-async def upload(store: ObjectStore, key: str, path: Path, content_type: str) -> bool:
-    """Put a temp file at ``key``, multipart when large. False on failure."""
+async def stored_sha256(store: ObjectStore, key: str) -> str:
+    """The sha256 of the object at ``key``, read back from the bucket."""
+    result = await obstore.get_async(store.store, key)
+    digest = hashlib.sha256()
+    async for chunk in result.stream(min_chunk_size=CHUNK):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+async def upload(
+    store: ObjectStore, key: str, path: Path, content_type: str, sha256: str
+) -> bool:
+    """Put a temp file at ``key``, multipart when large, and read it back.
+    False on failure, or when the stored bytes do not hash to ``sha256``."""
     try:
         await obstore.put_async(
             store.store, key, path, attributes={"Content-Type": content_type}
         )
+        stored = await stored_sha256(store, key)
     except Exception as exc:
         # One failed upload loses that body for the day, never the run.
         log.warning("upload of %s failed: %s: %s", key, type(exc).__name__, exc)
-        return False
-    return True
+        stored = ""
+    if stored == sha256:
+        return True
+    if stored:
+        log.warning("upload of %s read back as sha256 %s", key, stored)
+    # A key in the bucket is never uploaded again, so a bad one is removed.
+    try:
+        await obstore.delete_async(store.store, key)
+    except Exception as exc:
+        log.warning("delete of %s failed: %s: %s", key, type(exc).__name__, exc)
+    return False
 
 
 def settle(
@@ -327,7 +351,7 @@ async def fetch_one(
                     if got.kind == "zip"
                     else got.content_type or "application/octet-stream"
                 )
-                if await upload(store, key, got.path, content_type):
+                if await upload(store, key, got.path, content_type, got.sha256):
                     have.add(key)
                 else:
                     key = ""
