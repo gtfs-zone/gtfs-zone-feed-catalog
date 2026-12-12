@@ -20,8 +20,8 @@ The response is also that URL's check: ``endpoint_checks`` does not request a
 URL fetched here again. A body over ``fetch_max_bytes`` is abandoned after the
 headers, which then answer the check as a ranged GET would.
 
-Without ``ZIPS_S3_ENDPOINT``, or with the bucket unreachable, nothing is
-fetched and ``endpoint_checks`` checks every URL as before.
+Without ``ZIPS_S3_ENDPOINT``, or on a bucket error, the asset fails rather
+than give downstream assets an empty value.
 """
 
 import asyncio
@@ -407,12 +407,8 @@ def fetch(
         log.warning("trial run: fetching %d of %d schedules", limit, len(targets))
         targets = sample_targets(targets, limit)
 
-    try:
-        index = read_index(store)
-        have = set(store.list_prefix(PREFIX)) - {INDEX_KEY}
-    except ObjectStoreError as exc:
-        log.warning("schedule bucket unavailable, fetching nothing: %s", exc)
-        return {}
+    index = read_index(store)
+    have = set(store.list_prefix(PREFIX)) - {INDEX_KEY}
     log.info(
         "fetching %d schedules; %d indexed, %d objects stored",
         len(targets),
@@ -426,11 +422,7 @@ def fetch(
     entries = {key: entry for key, entry in index.items() if key in static}
     entries |= {key: entry for key, (entry, _) in results.items()}
     now = datetime.now(UTC)
-    try:
-        deleted = write_index(store, entries, have, now)
-    except ObjectStoreError as exc:
-        log.warning("index not written, nothing deleted: %s", exc)
-        deleted = 0
+    deleted = write_index(store, entries, have, now)
 
     outcomes: dict[str, int] = {}
     for entry, _ in results.values():
@@ -453,6 +445,5 @@ def feed_fetch(
 ) -> dict[str, CheckResult]:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
-        log.warning("ZIPS_S3_ENDPOINT is unset; no schedules fetched")
-        return {}
+        raise RuntimeError("ZIPS_S3_ENDPOINT is unset; feed_fetch needs the bucket")
     return fetch(ObjectStore(zip_settings), sources, config.limit)

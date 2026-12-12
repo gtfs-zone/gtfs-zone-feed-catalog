@@ -31,16 +31,22 @@ Declarative automation chains the assets (`automation.py`); the
 
 - The four catalog assets: `on_cron("0 9 * * *")` (UTC).
 - Every other asset but `divisions`: `eager()`, so a materialization by hand
-  flows downstream in the same run, like the 09:00 one.
+  flows downstream in the same run, like the 09:00 one. Each also waits until
+  every one of its dependencies has updated since the latest 09:00 tick
+  (`all_deps_updated_since_cron`): an asset that fails holds everything after
+  it, instead of letting it run on yesterday's value beside today's.
 - The assets after `feed_facts` (`feed_contents`, `feeds`, `source_overlap`,
   `history_retention`, `published_artifacts`): also `code_version_changed()`,
-  so a rollout that changes one reruns it and what is downstream of it.
+  so a rollout that changes one reruns it and what is downstream of it,
+  once the same wait is over.
   `feed_fetch`, `endpoint_checks` and `feed_facts` never rerun for a code
   change.
 - An asset's code version is the sha256 of its module's source. A change to
   a module it imports (`artifacts.py`) does not count: materialize by hand.
 - `daily_catalog` is a job over every asset but `divisions`, to run
   everything from the UI; `weekly_divisions` runs `divisions` on Mondays.
+- With `ZIPS_S3_ENDPOINT` set, a schedule bucket error fails `feed_fetch`,
+  `feed_facts` and `published_artifacts` rather than giving an empty value.
 - A rerun on the same input records nothing new: `check_history` skips a
   check whose `checked_at` is not newer than the endpoint's `last_checked`,
   and `feed_contents` writes a state row only on an outcome change.

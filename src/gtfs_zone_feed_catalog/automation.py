@@ -6,10 +6,14 @@ it; materialize by hand after one.
 
 The four catalogs run on a cron; every other asset is eager, so a
 materialization anywhere, by the cron or by hand, flows downstream in the same
-run. The assets after ``feed_facts`` also rerun when their code version
-changes: a rollout that changes ``feeds.py`` reruns ``feeds`` and, eager on
-it, ``published_artifacts``. The download and check assets before them never
-rerun for a code change: they cost hours and other people's bandwidth.
+run. An eager asset waits until every one of its dependencies has updated
+since the latest cron tick: an asset that failed today holds everything after
+it, instead of letting it run on yesterday's value beside today's. The assets
+after ``feed_facts`` also rerun when their code version changes: a rollout
+that changes ``feeds.py`` reruns ``feeds`` and, eager on it,
+``published_artifacts``, once the same wait is over. The download and check
+assets before them never rerun for a code change: they cost hours and other
+people's bandwidth.
 ``divisions`` has no condition; its weekly job runs it.
 """
 
@@ -60,17 +64,21 @@ def load_assets(package: ModuleType) -> list[AssetsDefinition]:
         .resolve(versioned)
     )
 
+    todays_deps = AutomationCondition.all_deps_updated_since_cron(CATALOG_CRON)
+    code_changed = (
+        AutomationCondition.code_version_changed().since_last_handled()
+        & ~AutomationCondition.in_progress()
+    )
+
     def condition(spec: AssetSpec) -> AssetSpec:
         if spec.key.to_user_string() in MANUAL:
             return spec
         if spec.group_name == CATALOG_GROUP:
             automation = AutomationCondition.on_cron(CATALOG_CRON)
         elif spec.key in after_facts:
-            automation = (
-                AutomationCondition.eager() | AutomationCondition.code_version_changed()
-            )
+            automation = (AutomationCondition.eager() | code_changed) & todays_deps
         else:
-            automation = AutomationCondition.eager()
+            automation = AutomationCondition.eager() & todays_deps
         return spec.replace_attributes(automation_condition=automation)
 
     return [asset.map_asset_specs(condition) for asset in versioned]

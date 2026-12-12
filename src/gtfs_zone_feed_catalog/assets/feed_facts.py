@@ -39,7 +39,6 @@ from dagster import asset
 from gtfs_zone_db_models.object_store import (
     ObjectNotFound,
     ObjectStore,
-    ObjectStoreError,
 )
 from gtfs_zone_feed_fetch.facts import FACTS_VERSION
 from gtfs_zone_feed_fetch.pool import WorkerError, isolated
@@ -258,10 +257,5 @@ def facts(store: ObjectStore) -> dict[str, FeedContent]:
 def feed_facts() -> dict[str, FeedContent]:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
-        log.warning("ZIPS_S3_ENDPOINT is unset; no facts")
-        return {}
-    try:
-        return facts(ObjectStore(zip_settings))
-    except ObjectStoreError as exc:
-        log.warning("schedule bucket unavailable, no facts: %s", exc)
-        return {}
+        raise RuntimeError("ZIPS_S3_ENDPOINT is unset; feed_facts needs the bucket")
+    return facts(ObjectStore(zip_settings))

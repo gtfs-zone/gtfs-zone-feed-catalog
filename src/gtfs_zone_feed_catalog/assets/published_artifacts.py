@@ -21,7 +21,6 @@ from dagster import AssetExecutionContext, asset
 from gtfs_zone_db_models.object_store import (
     ObjectNotFound,
     ObjectStore,
-    ObjectStoreError,
 )
 from gtfs_zone_feed_fetch.store import Stored
 
@@ -187,11 +186,7 @@ def read_fetched() -> dict[str, Stored]:
     zip_settings = ZipStoreSettings()
     if not zip_settings.s3_endpoint:
         return {}
-    try:
-        return read_index(ObjectStore(zip_settings))
-    except ObjectStoreError as exc:
-        log.warning("schedule bucket unavailable, no fetch stats: %s", exc)
-        return {}
+    return read_index(ObjectStore(zip_settings))
 
 
 @asset(

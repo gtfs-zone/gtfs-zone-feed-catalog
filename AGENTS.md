@@ -34,7 +34,8 @@ grouping and env vars are in [docs/architecture.md](docs/architecture.md).
   the NTD is credited to the Federal Transit Administration; Transitous (CC0)
   is credited too.
 - **Runs are chained by declarative automation** (`automation.py`): the
-  catalogs on a 09:00 UTC cron, everything else eager. A code version is
+  catalogs on a 09:00 UTC cron, everything else eager once all its
+  dependencies have updated since that tick. A code version is
   the module's source hash; a rerun on the same input must record nothing
   new in the history tables. See [Runs](docs/architecture.md#runs).
 - **Polite checks**: bounded concurrency, one request at a time per host, a
