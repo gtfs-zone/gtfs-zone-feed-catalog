@@ -7,7 +7,7 @@ feed_info, service range, agencies, counts and place.
 
 For a URL ``feed_facts`` has nothing on, timetable-sites's content report is
 the fallback: per shard, the outcome of its last download of each site's zip
-and its facts, listed in ``_content/index.json`` at
+and its facts, listed in ``_data/v1/_content/index.json`` at
 ``settings.content_report_base``. It is read over HTTPS like any consumer
 would, and is the previous day's.
 
@@ -38,7 +38,7 @@ from gtfs_zone_feed_catalog.urls import normalize_url
 
 log = logging.getLogger(__name__)
 
-INDEX_KEY = "_content/index.json"
+INDEX_KEY = "_data/v1/_content/index.json"
 # Report keys that are not facts about the zip.
 ENTRY_KEYS = frozenset(
     {"feedId", "url", "checked", "version", "outcome", "since", "head", "detail"}

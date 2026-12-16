@@ -79,8 +79,9 @@ class Settings(BaseSettings):
     snapshot_daily_days: int = 30
     snapshot_weekly_days: int = 365
 
-    # Where timetable-sites publishes its content report (`_content/index.json` and
-    # one file per shard): what each schedule's download held. Empty skips it.
+    # Where timetable-sites publishes its content report
+    # (`_data/v1/_content/index.json` and one file per shard): what each
+    # schedule's download held. Empty skips it.
     content_report_base: str = "https://sites.gtfs.zone/"
 
     # Gatus external endpoint pushed after a successful publish. Gatus pages when

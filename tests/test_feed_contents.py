@@ -77,12 +77,12 @@ def test_an_entry_parses_onto_its_normalized_url():
 
 @respx.mock
 def test_the_report_is_read_from_every_listed_shard():
-    respx.get(f"{BASE}_content/index.json").respond(
-        json={"shards": ["_content/00.json", "_content/01.json"]}
+    respx.get(f"{BASE}_data/v1/_content/index.json").respond(
+        json={"shards": ["_data/v1/_content/00.json", "_data/v1/_content/01.json"]}
     )
     older = BAD | {"checked": "2026-09-01"}
-    respx.get(f"{BASE}_content/00.json").respond(json={"a": OK, "gone": None})
-    respx.get(f"{BASE}_content/01.json").respond(json={"b": older})
+    respx.get(f"{BASE}_data/v1/_content/00.json").respond(json={"a": OK, "gone": None})
+    respx.get(f"{BASE}_data/v1/_content/01.json").respond(json={"b": older})
     with httpx.Client() as http:
         contents = fetch_report(http, BASE)
     # Two sites on one URL: the later check wins.
@@ -137,16 +137,16 @@ def test_an_unreachable_report_keeps_what_was_recorded(session_factory, monkeypa
     monkeypatch.setattr(settings, "content_report_base", BASE)
     _endpoint(session_factory, URL)
     record({URL: parse_entry(BAD)}, NOW)
-    respx.get(f"{BASE}_content/index.json").respond(503)
+    respx.get(f"{BASE}_data/v1/_content/index.json").respond(503)
     contents = module.feed_contents(check_history={}, feed_facts={})
     assert contents[URL].outcome == "not_zip"
 
 
 def _report(base: str, entries: list[dict]) -> None:
-    respx.get(f"{base}_content/index.json").respond(
-        200, json={"shards": ["_content/00.json"]}
+    respx.get(f"{base}_data/v1/_content/index.json").respond(
+        200, json={"shards": ["_data/v1/_content/00.json"]}
     )
-    respx.get(f"{base}_content/00.json").respond(
+    respx.get(f"{base}_data/v1/_content/00.json").respond(
         200, json={str(i): entry for i, entry in enumerate(entries)}
     )
 
@@ -177,7 +177,7 @@ def test_feed_facts_win_over_the_site_report(session_factory, monkeypatch):
 def test_feed_facts_are_recorded_without_the_site_report(session_factory, monkeypatch):
     monkeypatch.setattr(settings, "content_report_base", BASE)
     _endpoint(session_factory, URL)
-    respx.get(f"{BASE}_content/index.json").respond(503)
+    respx.get(f"{BASE}_data/v1/_content/index.json").respond(503)
     fetched = FeedContent(
         url=URL, outcome="missing_files", checked=NOW.date(), since=NOW.date()
     )
