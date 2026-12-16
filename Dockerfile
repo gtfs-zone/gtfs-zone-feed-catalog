@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---
 
 # Debian rather than alpine: Dagster's dependencies ship manylinux wheels only.
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 WORKDIR /app
 
