@@ -1,3 +1,9 @@
+## v0.30.2 (2026-12-17)
+
+### Fix
+
+- read the sites content report from its data path
+
 ## v0.30.1 (2026-12-13)
 
 ### Fix
