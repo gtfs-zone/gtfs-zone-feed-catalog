@@ -116,9 +116,14 @@ def merge_licenses(licenses: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 
 def license_fields(rows: Iterable[Source]) -> dict[str, Any]:
-    """A feed's `license` in feeds.json."""
-    merged = merge_licenses(row_license(row) for row in rows)
-    return {"license": merged} if merged else {}
+    """A feed's `license` (its schedule rows') and `realtimeLicense` (its
+    realtime rows') in feeds.json: a `no` on one says nothing of the other."""
+    rows = list(rows)
+    merged = {
+        key: merge_licenses(row_license(row) for row in rows if row.kind == kind)
+        for key, kind in (("license", "static"), ("realtimeLicense", "rt"))
+    }
+    return {key: license_ for key, license_ in merged.items() if license_}
 
 
 def license_stats(groups: Iterable[Iterable[Source]]) -> dict[str, Any]:

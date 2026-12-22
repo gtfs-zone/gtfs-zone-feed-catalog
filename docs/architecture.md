@@ -80,7 +80,7 @@ The published documents, all shaped in `artifacts.py`:
 
 | Artifact | What it holds |
 |---|---|
-| `feeds.json` | One entry per logical feed: `members` (row ids), `urls` (role to URLs, best first), `state`, `roleState`, `auth` (roles only behind a key), `unsupported` (roles whose every URL is not http(s): ftp, a path, an encrypted secret; never checked or fetched), `staticBytes`, `lastModified`, `since`, `neverUp` (down, and never seen up by any check), `content` (last download's outcome and, when ok, service range, publisher, version and counts), `licenses` (members' license URLs), `license` (see [Licenses](#licenses)), `catalogLinks` (members' Transitland / Mobility Database pages and Transitous region files), `agencies` and `agencyCount` (over every scheduled URL, one per normalized name, sorted by it), `agencyKeys` (those normalized names, same order: lowercase, no accents or punctuation, spaces collapsed; what `overlaps` and agency pages match on), `overlaps` (`feedId`, `kind`: `contains` / `containedIn` / `shares`, shared `agencies`, and, when one was scored, per agency (null where unscored) `scores`, its edge containment, and `counts`: `here` and `there`, this feed's and the other's `segments` (edges), `segmentsFound` (those within one cell of an edge of the other feed), `stops` (cells) and `stopsFound`), `schedules` (feed ids of the schedules this feed's realtime references), `realtime` (feed ids whose realtime references this feed's schedule), `siblings` (feed ids with a realtime URL differing only in its entity-type segment), place. Top-level `moved`: an absent feed id to the present feed its members joined. What a load list reads |
+| `feeds.json` | One entry per logical feed: `members` (row ids), `urls` (role to URLs, best first), `state`, `roleState`, `auth` (roles only behind a key), `unsupported` (roles whose every URL is not http(s): ftp, a path, an encrypted secret; never checked or fetched), `staticBytes`, `lastModified`, `since`, `neverUp` (down, and never seen up by any check), `content` (last download's outcome and, when ok, service range, publisher, version and counts), `licenses` (members' license URLs), `license` and `realtimeLicense` (see [Licenses](#licenses)), `catalogLinks` (members' Transitland / Mobility Database pages and Transitous region files), `agencies` and `agencyCount` (over every scheduled URL, one per normalized name, sorted by it), `agencyKeys` (those normalized names, same order: lowercase, no accents or punctuation, spaces collapsed; what `overlaps` and agency pages match on), `overlaps` (`feedId`, `kind`: `contains` / `containedIn` / `shares`, shared `agencies`, and, when one was scored, per agency (null where unscored) `scores`, its edge containment, and `counts`: `here` and `there`, this feed's and the other's `segments` (edges), `segmentsFound` (those within one cell of an edge of the other feed), `stops` (cells) and `stopsFound`), `schedules` (feed ids of the schedules this feed's realtime references), `realtime` (feed ids whose realtime references this feed's schedule), `siblings` (feed ids with a realtime URL differing only in its entity-type segment), place. Top-level `moved`: an absent feed id to the present feed its members joined. What a load list reads |
 | `sources.json` | The raw catalog rows, field-compatible with the old `atlas-feeds.json`; `feed_references` (what a realtime or Transitous row references), `skip_reason` (a row its catalog lists but does not use), `supersedes_ids` (Transitland: the onestop ids a feed replaces) and `redirects` (Mobility Database: the mdb ids that replace a feed) when set; `fields`, the catalog's own fields that describe the entry, as given under its names (each catalog asset's `FIELDS` lists them; never key or header values, contact emails, or fields that change with each dataset or are derived from it); `license`, what the catalog states about the row's license (see [Licenses](#licenses)) |
 | `status.json` | Per-row check facts (code, error, latency, failures, since, never_up); also what a snapshot hashes |
 | `search.json` | `feeds.json` cut down, with short keys, to what a feed picker lists and searches: name, subtitle, alt names (rows', operators', agencies'), place, place tags (`pt`: the countries, regions and municipalities of the feed's stations, from `feed_contents`, minus the place's parts), state, `roleState`, URLs, auth, size, date, agency count (`ac`), overlaps (`ov`: `[feedId, kind]`), `sc` (`schedules`). What every app's picker and the sites landing page fetch |
@@ -101,8 +101,9 @@ OpenStreetMap, ODbL).
 
 ### Licenses
 
-What to do with these fields is org ADR 0014: publish a feed's content unless
-its `license.redistributionAllowed` is `no`. `licenses.py` reads them from
+What to do with these fields is org ADR 0014: publish a feed's schedule unless
+its `license.redistributionAllowed` is `no`, and its realtime unless its
+`realtimeLicense.redistributionAllowed` is `no`. `licenses.py` reads them from
 what each catalog states, and infers nothing: an SPDX id or a tag never sets a
 flag.
 
@@ -119,7 +120,8 @@ flag.
   `attribution_instructions`, `publisher`, `publisher_url`, `id`, `tags`,
   `notes`; absent when the catalog states none. `url` is only a stated one,
   while a Transitous row's `license_url` can be the page of its SPDX id.
-- `feeds.json` `license`: its members' joined, in camelCase. A flag is `no` if any row says `no`,
+- `feeds.json` `license` (its schedule rows' joined) and `realtimeLicense` (its
+  realtime rows'), in camelCase. A flag is `no` if any of those rows says `no`,
   else `yes` if any says `yes`, else `unknown` if any says so, and absent when
   no row gives it: absent and `unknown` both mean not known, never `yes`.
   `spdxIds`, `attributionTexts` and `attributionInstructions` list the distinct
@@ -127,6 +129,7 @@ flag.
 - `source-stats.json` `license`: `stated` (with any license field), `spdxIds`
   (id to count), `attributionTexts` and `attributionInstructions` (how many
   have one), and per flag the count of each value, `unstated` when absent.
+  Schedule and realtime are counted together here.
 
 None of it is stored in the history tables.
 

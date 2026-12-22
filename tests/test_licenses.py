@@ -186,15 +186,28 @@ def test_one_no_makes_the_feed_no_and_a_yes_outranks_unknown():
     }
 
 
-def test_a_no_on_a_realtime_row_makes_the_feed_no():
-    static = mdb()
+def test_a_schedule_and_its_realtime_keep_their_own_license():
+    static = mdb(license_id="CC0-1.0", license_is_spdx=True)
     realtime = atlas(
         {"redistribution_allowed": "no"},
         static_current=URL,
         realtime_alerts="https://example.org/alerts",
     )
     entry = feed_of(*static, *(row for row in realtime if row.kind == "rt"), *atlas())
+    assert entry["license"] == {"spdxIds": ["CC0-1.0"]}
+    assert entry["realtimeLicense"] == {"redistributionAllowed": "no"}
+
+
+def test_an_atlas_license_covers_both_kinds_the_entry_lists():
+    entry = feed_of(
+        *atlas(
+            {"redistribution_allowed": "no"},
+            static_current=URL,
+            realtime_alerts="https://example.org/alerts",
+        )
+    )
     assert entry["license"] == {"redistributionAllowed": "no"}
+    assert entry["realtimeLicense"] == {"redistributionAllowed": "no"}
 
 
 def test_a_license_stated_only_as_a_url_is_in_licenses():
