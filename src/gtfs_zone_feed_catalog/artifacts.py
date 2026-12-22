@@ -39,6 +39,11 @@ from gtfs_zone_feed_catalog.assets.feeds import (
 from gtfs_zone_feed_catalog.assets.source_overlap import overlap
 from gtfs_zone_feed_catalog.assets.transitous import REGION_FILE_BASE
 from gtfs_zone_feed_catalog.catalog import ATLAS_URL_KEYS, Place, Source
+from gtfs_zone_feed_catalog.licenses import (
+    license_fields,
+    license_stats,
+    row_license,
+)
 from gtfs_zone_feed_catalog.urls import normalize_url
 
 if TYPE_CHECKING:
@@ -195,6 +200,8 @@ def source_row(source: Source, status: SourceStatus | None) -> dict[str, Any]:
         row["auth"] = source.authentication_type
     if source.license_url:
         row["license_url"] = source.license_url
+    if license_ := row_license(source):
+        row["license"] = license_
     if source.feed_references:
         row["feed_references"] = list(source.feed_references)
     if source.skip_reason:
@@ -350,6 +357,7 @@ def feed_entry(
     members = [rows[m] for m in feed.members if m in (rows or {})]
     if licenses := sorted({row.license_url for row in members if row.license_url}):
         entry["licenses"] = licenses
+    entry |= license_fields(members)
     if links := sorted({url for row in members if (url := catalog_url(row))}):
         entry["catalogLinks"] = links
     return entry | place_fields(feed.place)
@@ -633,8 +641,11 @@ def _catalog_stats(
     urls = {normalize_url(url) or url for s in own if (url := s.urls.get("scheduled"))}
     stored = [fetched[key] for key in sorted(urls) if key in fetched]
     bodies = [entry for entry in stored if entry.key]
+    entries: dict[str, list[Source]] = {}
+    for s in own:
+        entries.setdefault(s.feed_id, []).append(s)
     return {
-        "entries": len({s.feed_id for s in own}),
+        "entries": len(entries),
         "feeds": sum(1 for feed in feeds if ids.intersection(feed.members)),
         "scheduleFeeds": listed,
         "onlyHere": alone,
@@ -645,6 +656,7 @@ def _catalog_stats(
             {entry.sha256: entry.bytes or 0 for entry in bodies}.values()
         ),
         "countries": len({s.place.country_code for s in own if s.place.country_code}),
+        "license": license_stats(entries.values()),
     }
 
 
@@ -699,6 +711,7 @@ def source_stats_document(
     fetched = fetched or {}
     statuses = statuses or {}
     shared = overlap(sources, feeds, dict(contents))
+    rows = {source.source_id: source for source in sources}
     pairs = sorted(set(shared.feeds) | set(shared.urls) | set(shared.bodies))
     return dumps(
         {
@@ -735,6 +748,9 @@ def source_stats_document(
                 sources, feeds, dict(contents), statuses, generated_at.date()
             ),
             "duplication": _duplication(sources, feeds, contents),
+            "license": license_stats(
+                [rows[m] for m in feed.members if m in rows] for feed in feeds
+            ),
         }
     )
 

@@ -685,6 +685,7 @@ def test_source_stats_counts_catalogs_overlap_and_join_evidence():
     )
 
     tl = doc["catalogs"]["transitland"]
+    assert tl.pop("license")["stated"] == 0
     assert tl == {
         "entries": 2,
         "feeds": 2,
