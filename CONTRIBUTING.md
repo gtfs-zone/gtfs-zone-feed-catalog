@@ -32,10 +32,10 @@ This project uses [Conventional Commits](https://www.conventionalcommits.org/) t
 Instead of `git commit`, use:
 
 ```bash
-cz commit
+cz commit -- -s
 ```
 
-This will prompt you to fill out the commit message following the conventional format. `git commit` also works, as long as the message is valid.
+This will prompt you to fill out the commit message following the conventional format. `git commit -s` also works, as long as the message is valid.
 
 `cz` is [Commitizen](https://commitizen-tools.github.io/commitizen/). Install it with:
 
@@ -67,7 +67,7 @@ Each commit message consists of a **type**, an optional **scope**, and a **subje
 
 #### Breaking Changes
 
-Add `BREAKING CHANGE:` in the commit body or add `!` after the type/scope to trigger a major version bump:
+Add `BREAKING CHANGE:` in the commit body or add `!` after the type/scope to trigger a major version bump (minor while the version is `0.x`):
 
 ```bash
 feat!: remove support for old API
@@ -82,28 +82,15 @@ docs: update installation instructions
 refactor: simplify the config loader
 ```
 
+### Sign-off
+
+Every commit is signed off (`git commit -s`), certifying the [Developer Certificate of Origin](https://developercertificate.org/) as in other OpenRail Association projects. To sign off commits already on a branch, run `git rebase --signoff main`.
+
 ## Versioning
 
-This project uses [Commitizen](https://commitizen-tools.github.io/commitizen/) (`cz`) for versioning and changelog generation.
+Releases are made with [release-please](https://github.com/googleapis/release-please). On every push to `main` it opens or updates a release PR that bumps the version in `pyproject.toml`, `uv.lock` and `.release-please-manifest.json` from the Conventional Commits since the last release, and adds them to `CHANGELOG.md`. While the version is `0.x`, a breaking change bumps the minor version.
 
-### Creating Releases
-
-When you're ready to release, run on `main`:
-
-```bash
-cz bump
-```
-
-This will:
-- Bump the version in `pyproject.toml` based on commit history
-- Update `CHANGELOG.md`
-- Create a git tag
-
-Then push the commit and the tag:
-
-```bash
-git push --follow-tags origin main
-```
+Merging the release PR tags the release (`v0.31.0`) and creates the GitHub release.
 
 Pushing a version tag triggers `.github/workflows/build.yml`, which builds the image, pushes it to `ghcr.io/gtfs-zone/gtfs-zone-feed-catalog:vX.Y.Z`, and records the digest in [gtfs-zone-infra](https://github.com/gtfs-zone/gtfs-zone-infra) for ArgoCD to roll out.
 
@@ -111,9 +98,11 @@ Pushing a version tag triggers `.github/workflows/build.yml`, which builds the i
 
 1. Create a feature branch from `main`
 2. Make your changes
-3. Commit using `cz commit` (this ensures proper commit format)
+3. Commit using `cz commit -- -s` (this ensures proper commit format and the [sign-off](#sign-off))
 4. Push your branch and create a pull request
-5. After merge to `main`, run `cz bump` for releases when ready
+5. After merge to `main`, merge the release PR when ready to release
+
+CI installs the Python and uv versions in `.mise.toml`. Run `mise install` ([mise](https://mise.jdx.dev/)) to get the same ones.
 
 ## Trying a change on the cluster's state
 

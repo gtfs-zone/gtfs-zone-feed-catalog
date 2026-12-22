@@ -1,0 +1,17 @@
+name: CI security
+
+# On a push to main or a pull request: audits the workflows with zizmor and
+# checks licensing with REUSE.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    uses: gtfs-zone/.github/.github/workflows/ci-security.yml@cc6b12bf37d37c64264ec1b7030148af71fb7394 # main

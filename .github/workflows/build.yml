@@ -18,7 +18,7 @@ env:
 
 jobs:
   check:
-    uses: ./.github/workflows/check.yml
+    uses: $/.github/workflows/check.yml
     permissions:
       contents: read
 

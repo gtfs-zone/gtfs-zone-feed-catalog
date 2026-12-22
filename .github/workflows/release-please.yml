@@ -1,0 +1,19 @@
+name: Release Please
+
+# On a push to main: opens or updates the release PR. Merging it tags the
+# release, and the tag push starts build.yml. Setup:
+# https://github.com/gtfs-zone/.github/blob/main/docs/release-please.md
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  release-please:
+    uses: gtfs-zone/.github/.github/workflows/release-please.yml@cc6b12bf37d37c64264ec1b7030148af71fb7394 # main
+    secrets:
+      app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

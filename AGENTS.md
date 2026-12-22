@@ -62,8 +62,11 @@ grouping and env vars are in [docs/architecture.md](docs/architecture.md).
 
 ## Conventions
 
-- **Commits**: Conventional Commits, enforced by the `commit-msg` hook. Never add
-  Co-Authored-By trailers. Setup and release are in [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Commits**: Conventional Commits, enforced by the `commit-msg` hook, and
+  signed off (`git commit -s`). Never add Co-Authored-By trailers. Setup is in
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Releases**: release-please keeps a release PR open on `main`; merging it
+  tags the release, which starts `build.yml`. Never bump the version by hand.
 - **Logging**: module loggers are named `log`, never `logger`.
 - **Cross-repo work**: sibling gtfs.zone repos live under the same parent
   directory and may be read and edited when a change spans repos.
