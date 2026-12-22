@@ -1,3 +1,14 @@
+## v0.31.0 (2026-12-23)
+
+### Feat
+
+- **licenses**: keep a feed's schedule and realtime licenses apart, so a no on one does not block the other
+- publish each feed's license flags, SPDX id and attribution
+
+### Fix
+
+- **deps**: db-models v0.4.1, so a store that starts late does not fail the catalogs
+
 ## v0.30.2 (2026-12-17)
 
 ### Fix
