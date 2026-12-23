@@ -5,7 +5,7 @@ name: gtfs-zone-feed-catalog
 
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_USER: feed_catalog
       POSTGRES_PASSWORD: feed_catalog
