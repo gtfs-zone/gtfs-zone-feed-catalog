@@ -283,7 +283,7 @@ not hidden.
 | `SOURCE_ABSENT_RETENTION_DAYS` | Days absent before a `source`, `endpoint` or `feed` row is deleted (default 90) |
 | `SNAPSHOT_DAILY_DAYS` | Days of daily snapshots kept in full (default 30) |
 | `SNAPSHOT_WEEKLY_DAYS` | Days after which snapshots thin to one per month (default 365) |
-| `CONTENT_REPORT_BASE` | Where timetable-sites's `_content/index.json` is served (default `https://sites.gtfs.zone/`), the fallback for URLs `feed_facts` has nothing on; blank skips it |
+| `CONTENT_REPORT_BASE` | Where timetable-sites's `_content/index.json` is served (default `https://globe.gtfs.zone/`), the fallback for URLs `feed_facts` has nothing on; blank skips it |
 | `NTD_WEBLINKS_URL` | NTD GTFS weblinks SODA3 view, fetched with a bare GET (default `https://data.transportation.gov/api/v3/views/2u7n-ub22/query.json`); blank skips it |
 | `NTD_APP_TOKEN` | Optional Socrata app token, sent as `X-App-Token`; never logged |
 | `TRANSITOUS_URL` | Transitous repository tarball (default `https://codeload.github.com/public-transport/transitous/tar.gz/refs/heads/main`); blank skips it |

@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     # are and how to complain.
     check_user_agent: str = (
         "gtfs-zone-feed-catalog/0.1"
-        " (+https://sites.gtfs.zone; GTFS catalog reachability check)"
+        " (+https://globe.gtfs.zone; GTFS catalog reachability check)"
     )
 
     # Schedule downloads (feed_fetch). Same per-host rule and User-Agent as the
@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     # Where timetable-sites publishes its content report
     # (`_data/v1/_content/index.json` and one file per shard): what each
     # schedule's download held. Empty skips it.
-    content_report_base: str = "https://sites.gtfs.zone/"
+    content_report_base: str = "https://globe.gtfs.zone/"
 
     # Gatus external endpoint pushed after a successful publish. Gatus pages when
     # no push arrives within its heartbeat interval, which covers a failed run, a
