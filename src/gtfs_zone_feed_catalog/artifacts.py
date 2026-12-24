@@ -58,6 +58,10 @@ if TYPE_CHECKING:
 
 ARTIFACT_CONTENT_TYPE = "application/json"
 INDEX_KEY = "index.html"
+MANIFEST_KEY = "manifest.json"
+DATASET_KEY = "dataset.json"
+BASE_URL = "https://data.gtfs.zone"
+SOURCE_URL = "https://github.com/gtfs-zone/gtfs-zone-feed-catalog"
 INDEX_CONTENT_TYPE = "text/html; charset=utf-8"
 SNAPSHOT_CONTENT_TYPE = "application/gzip"
 # Sent with every published object. Bounds how long the CDN and browsers keep
@@ -103,6 +107,12 @@ ATTRIBUTION: dict[str, Any] = {
         "Each feed's data belongs to its publisher and is licensed on the"
         " publisher's terms: see a row's license_url and a feed's licenses."
     ),
+}
+
+# The link for DIVISIONS_ATTRIBUTION, which is text only.
+PLACES_CREDIT = {
+    "name": "Overture Maps Foundation, from OpenStreetMap contributors",
+    "url": "https://docs.overturemaps.org/attribution/",
 }
 
 
@@ -877,6 +887,43 @@ def manifest_document(
     )
 
 
+def dataset_document(files: dict[str, bytes], modified: datetime) -> bytes:
+    """The bucket's description of itself, read by https://gtfs.zone/data/.
+
+    It carries no license: the catalogs' terms differ, and feeds keep their
+    publishers'.
+    """
+    return dumps(
+        {
+            "version": 1,
+            "datasets": [
+                {
+                    "id": "feed-catalog",
+                    "modified": modified.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "index": f"{BASE_URL}/{MANIFEST_KEY}",
+                    "files": [
+                        {
+                            "path": path,
+                            "type": ARTIFACT_CONTENT_TYPE,
+                            "bytes": len(body),
+                            "sha256": sha256(body),
+                        }
+                        for path, body in sorted(files.items())
+                    ],
+                    "attribution": [
+                        *(
+                            {"name": c["name"], "url": c["url"]}
+                            for c in ATTRIBUTION["catalogs"]
+                        ),
+                        PLACES_CREDIT,
+                    ],
+                    "source": SOURCE_URL,
+                }
+            ],
+        }
+    )
+
+
 class BucketObject(NamedTuple):
     key: str
     bytes: int
@@ -896,7 +943,8 @@ def index_document(objects: list[BucketObject], generated_at: datetime) -> bytes
         "<title>data.gtfs.zone</title>",
         "<h1>data.gtfs.zone</h1>",
         f"<p>Generated {generated_at.isoformat()}. {len(objects)} files, "
-        f"{sum(o.bytes for o in objects)} bytes.</p>",
+        f"{sum(o.bytes for o in objects)} bytes. "
+        f'Described by <a href="{DATASET_KEY}">{DATASET_KEY}</a>.</p>',
     ]
     for folder, members in sorted(groups.items()):
         lines.append(f"<h2>{html.escape(folder or '/')}</h2>")
