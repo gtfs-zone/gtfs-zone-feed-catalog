@@ -21,7 +21,7 @@ body per URL is kept in a private bucket for the apps that read schedules; that
 GET is also the URL's check. Realtime URLs are checked with a HEAD request,
 falling back to a ranged GET when the origin rejects HEAD.
 
-`timetable-sites` (`sites.gtfs.zone`) is the frontend for these artifacts, and
+`timetable-sites` (`globe.gtfs.zone`) is the frontend for these artifacts, and
 `feed-list` mirrors them.
 
 ## Running Locally
