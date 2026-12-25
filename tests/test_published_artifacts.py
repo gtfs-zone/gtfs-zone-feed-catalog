@@ -148,6 +148,7 @@ def test_the_index_lists_every_object_and_links_the_dataset(store):
     assert "<h2>screenshots/</h2>" in page
     assert ">index.html</a>" not in page
     assert page.count(f'<a href="{artifacts.DATASET_KEY}">') == 1
+    assert "dataset.json</a> describes the feed catalog" in page
     assert f"{len(keys) - 2} files" in page
 
 
@@ -156,6 +157,8 @@ def test_the_dataset_describes_the_published_files(store):
     publish(store, ROWS, FEEDS, UP, "run-1", DAY_ONE)
 
     document = json.loads(store.get(artifacts.DATASET_KEY))
+    assert next(iter(document)) == "$schema"
+    assert document["$schema"] == "https://gtfs.zone/data/dataset.schema.json"
     assert document["version"] == 1
     (dataset,) = document["datasets"]
     # No license or feed_url: neither is known, and unknown keys are omitted.

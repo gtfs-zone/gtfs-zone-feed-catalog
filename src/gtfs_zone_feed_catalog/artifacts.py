@@ -60,6 +60,7 @@ ARTIFACT_CONTENT_TYPE = "application/json"
 INDEX_KEY = "index.html"
 MANIFEST_KEY = "manifest.json"
 DATASET_KEY = "dataset.json"
+DATASET_SCHEMA = "https://gtfs.zone/data/dataset.schema.json"
 BASE_URL = "https://data.gtfs.zone"
 SOURCE_URL = "https://github.com/gtfs-zone/gtfs-zone-feed-catalog"
 INDEX_CONTENT_TYPE = "text/html; charset=utf-8"
@@ -889,12 +890,14 @@ def manifest_document(
 
 def dataset_document(files: dict[str, bytes], modified: datetime) -> bytes:
     """The bucket's description of itself, read by https://gtfs.zone/data/.
+    The format is at https://gtfs.zone/data/format/.
 
     It carries no license: the catalogs' terms differ, and feeds keep their
     publishers'.
     """
     return dumps(
         {
+            "$schema": DATASET_SCHEMA,
             "version": 1,
             "datasets": [
                 {
@@ -943,8 +946,9 @@ def index_document(objects: list[BucketObject], generated_at: datetime) -> bytes
         "<title>data.gtfs.zone</title>",
         "<h1>data.gtfs.zone</h1>",
         f"<p>Generated {generated_at.isoformat()}. {len(objects)} files, "
-        f"{sum(o.bytes for o in objects)} bytes. "
-        f'Described by <a href="{DATASET_KEY}">{DATASET_KEY}</a>.</p>',
+        f"{sum(o.bytes for o in objects)} bytes.</p>",
+        f'<p><a href="{DATASET_KEY}">{DATASET_KEY}</a> describes the feed catalog '
+        "for programs: when it was published, its main files and its sources.</p>",
     ]
     for folder, members in sorted(groups.items()):
         lines.append(f"<h2>{html.escape(folder or '/')}</h2>")
