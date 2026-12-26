@@ -9,7 +9,8 @@ answered.
 ``manifest.json`` is written after every artifact: it is what a consumer polls,
 so it must never advertise a hash for a file that is not up yet. ``index.html``
 follows it, built from a listing of the whole bucket, so it also shows objects
-other writers put there.
+other writers put there. ``dataset.json`` is written last of all, so it never
+describes files that are not up yet; the listing links to it without a row.
 """
 
 import json
@@ -52,7 +53,7 @@ def write_index(store: ObjectStore, generated_at: datetime) -> int:
         artifacts.BucketObject(meta["path"], int(meta["size"]), meta["last_modified"])
         for batch in obstore.list(store.store)
         for meta in batch
-        if meta["path"] != artifacts.INDEX_KEY
+        if meta["path"] not in (artifacts.INDEX_KEY, artifacts.DATASET_KEY)
     ]
     store.put(
         artifacts.INDEX_KEY,
@@ -163,12 +164,20 @@ def publish(
         documents | {artifacts.SNAPSHOT_INDEX_KEY: index_body}, generated_at, run_id
     )
     store.put(
-        "manifest.json",
+        artifacts.MANIFEST_KEY,
         manifest,
         content_type=artifacts.ARTIFACT_CONTENT_TYPE,
         cache_control=artifacts.ARTIFACT_CACHE_CONTROL,
     )
     indexed = write_index(store, generated_at)
+    store.put(
+        artifacts.DATASET_KEY,
+        artifacts.dataset_document(
+            documents | {artifacts.MANIFEST_KEY: manifest}, generated_at
+        ),
+        content_type=artifacts.ARTIFACT_CONTENT_TYPE,
+        cache_control=artifacts.ARTIFACT_CACHE_CONTROL,
+    )
 
     return {
         "sources": len(sources),
@@ -192,7 +201,7 @@ def read_fetched() -> dict[str, Stored]:
 @asset(
     description=(
         "sources, feeds, search, places, status, summary, source stats, snapshot, "
-        "manifest and bucket index"
+        "manifest, bucket index and dataset descriptor"
     ),
     # Ordering only: source-stats.json reads the index feed_fetch writes.
     deps=["feed_fetch"],
