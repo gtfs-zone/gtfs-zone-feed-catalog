@@ -1,3 +1,15 @@
+## v0.32.0 (2026-12-26)
+
+### Feat
+
+- describe data.gtfs.zone with a Data Package descriptor
+- point dataset.json at its schema
+- publish dataset.json for data.gtfs.zone
+
+### Fix
+
+- name globe.gtfs.zone in the User-Agent and defaults
+
 ## v0.31.0 (2026-12-23)
 
 ### Feat
