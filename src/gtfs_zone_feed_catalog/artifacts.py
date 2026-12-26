@@ -24,6 +24,7 @@ import html
 import json
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from importlib.metadata import version
 from typing import TYPE_CHECKING, Any, NamedTuple
 from urllib.parse import quote
 
@@ -59,10 +60,17 @@ if TYPE_CHECKING:
 ARTIFACT_CONTENT_TYPE = "application/json"
 INDEX_KEY = "index.html"
 MANIFEST_KEY = "manifest.json"
-DATASET_KEY = "dataset.json"
-DATASET_SCHEMA = "https://gtfs.zone/data/dataset.schema.json"
+PACKAGE_KEY = "datapackage.json"
+PACKAGE_PROFILE = "https://datapackage.org/profiles/2.0/datapackage.json"
+PACKAGE_HOMEPAGE = "https://gtfs.zone/data/feed-catalog/"
 BASE_URL = "https://data.gtfs.zone"
-SOURCE_URL = "https://github.com/gtfs-zone/gtfs-zone-feed-catalog"
+DOCUMENTATION_URL = (
+    "https://github.com/gtfs-zone/gtfs-zone-feed-catalog/blob/main/"
+    "docs/architecture.md#artifacts"
+)
+# This repo, then the library that normalizes the URLs feeds are grouped by and
+# reads every schedule's contents.
+GENERATORS = ("gtfs-zone-feed-catalog", "gtfs-zone-feed-fetch")
 INDEX_CONTENT_TYPE = "text/html; charset=utf-8"
 SNAPSHOT_CONTENT_TYPE = "application/gzip"
 # Sent with every published object. Bounds how long the CDN and browsers keep
@@ -114,6 +122,23 @@ ATTRIBUTION: dict[str, Any] = {
 PLACES_CREDIT = {
     "name": "Overture Maps Foundation, from OpenStreetMap contributors",
     "url": "https://docs.overturemaps.org/attribution/",
+}
+
+# Each one opens its artifact's row in docs/architecture.md, held by
+# tests/test_published_artifacts.py.
+RESOURCE_DESCRIPTIONS = {
+    "feeds.json": "One entry per logical feed",
+    "sources.json": "The raw catalog rows",
+    "status.json": "Per-row check facts",
+    "search.json": (
+        "`feeds.json` cut down, with short keys, to what a feed picker lists"
+        " and searches"
+    ),
+    "places.json": "The places each feed's stations are in",
+    "summary.json": "Counts by catalog, kind, state and country",
+    "source-stats.json": "Counts per catalog, and of the feeds catalogs share",
+    SNAPSHOT_INDEX_KEY: "The dated snapshots of `status.json`, oldest first",
+    MANIFEST_KEY: "sha256 and size of the other JSON artifacts",
 }
 
 
@@ -888,41 +913,49 @@ def manifest_document(
     )
 
 
-def dataset_document(files: dict[str, bytes], modified: datetime) -> bytes:
-    """The bucket's description of itself, read by https://gtfs.zone/data/.
-    The format is at https://gtfs.zone/data/format/.
+def package_document(files: dict[str, bytes], created: datetime) -> bytes:
+    """The bucket's Data Package descriptor (https://datapackage.org/standard/),
+    read by https://gtfs.zone/data/.
 
-    It carries no license: the catalogs' terms differ, and feeds keep their
+    It carries no licenses: the catalogs' terms differ, and feeds keep their
     publishers'.
     """
     return dumps(
         {
-            "$schema": DATASET_SCHEMA,
-            "version": 1,
-            "datasets": [
-                {
-                    "id": "feed-catalog",
-                    "modified": modified.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "index": f"{BASE_URL}/{MANIFEST_KEY}",
-                    "files": [
-                        {
-                            "path": path,
-                            "type": ARTIFACT_CONTENT_TYPE,
-                            "bytes": len(body),
-                            "sha256": sha256(body),
-                        }
-                        for path, body in sorted(files.items())
-                    ],
-                    "attribution": [
-                        *(
-                            {"name": c["name"], "url": c["url"]}
-                            for c in ATTRIBUTION["catalogs"]
-                        ),
-                        PLACES_CREDIT,
-                    ],
-                    "source": SOURCE_URL,
-                }
+            "$schema": PACKAGE_PROFILE,
+            "name": "feed-catalog",
+            "id": PACKAGE_HOMEPAGE,
+            "title": "Feed catalog",
+            "homepage": PACKAGE_HOMEPAGE,
+            "created": created.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "sources": [
+                {"title": credit["name"], "path": credit["url"]}
+                for credit in (*ATTRIBUTION["catalogs"], PLACES_CREDIT)
             ],
+            "resources": [
+                {
+                    "name": path.removesuffix(".json").replace("/", "-"),
+                    "path": path,
+                    "description": RESOURCE_DESCRIPTIONS[path],
+                    "format": "json",
+                    "mediatype": ARTIFACT_CONTENT_TYPE,
+                    "bytes": len(body),
+                    "hash": f"sha256:{sha256(body)}",
+                }
+                for path, body in sorted(files.items())
+            ],
+            "gtfs_zone": {
+                "index": f"{BASE_URL}/{MANIFEST_KEY}",
+                "documentation": DOCUMENTATION_URL,
+                "generators": [
+                    {
+                        "name": name,
+                        "version": version(name),
+                        "url": f"https://github.com/gtfs-zone/{name}",
+                    }
+                    for name in GENERATORS
+                ],
+            },
         }
     )
 
@@ -947,7 +980,7 @@ def index_document(objects: list[BucketObject], generated_at: datetime) -> bytes
         "<h1>data.gtfs.zone</h1>",
         f"<p>Generated {generated_at.isoformat()}. {len(objects)} files, "
         f"{sum(o.bytes for o in objects)} bytes.</p>",
-        f'<p><a href="{DATASET_KEY}">{DATASET_KEY}</a> describes the feed catalog '
+        f'<p><a href="{PACKAGE_KEY}">{PACKAGE_KEY}</a> describes the feed catalog '
         "for programs: when it was published, its main files and its sources.</p>",
     ]
     for folder, members in sorted(groups.items()):
