@@ -27,6 +27,7 @@ gtfs-zone-feed-fetch = { git = "https://github.com/gtfs-zone/gtfs-zone-feed-fetc
 dev = [
     "commitizen",
     "deptry>=0.25.1",
+    "jsonschema[format-nongpl]>=4.23",
     "pytest>=8.0",
     "respx>=0.21",
     "ruff",
